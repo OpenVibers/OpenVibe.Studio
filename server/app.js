@@ -60,6 +60,16 @@ function createApp(opts = {}) {
     app.use(express.urlencoded({ extended: false }));
     app.use('/auth', sso.router(express));
     app.use(sso.optionalAuth());
+    // Readiness in openvibe-shared/ready's shape (12-05: Network's status page had no readiness to check, "unknown"):
+    // its configuration, and (optional) Download, Pics and Video, the services it publishes to.
+    const reach = async (url) => { if (!url) return require('openvibe-shared/ready').skip('not configured'); const r = await fetch(String(url).replace(/\/+$/, '') + '/api/health', { signal: AbortSignal.timeout(3000) }); return r.ok || `answered ${r.status}`; };
+    const ready = require('openvibe-shared/ready').createReadiness({ service: 'studio', release: release.release, checks: [
+        { name: 'config', required: true, check: () => !!(config.downloadUrl || config.picsUrl || config.videoUrl) || 'no service addresses' },
+        { name: 'download', required: false, cacheMs: 30000, check: () => reach(config.downloadUrl) },
+        { name: 'pics', required: false, cacheMs: 30000, check: () => reach(config.picsUrl) },
+        { name: 'video', required: false, cacheMs: 30000, check: () => reach(config.videoUrl) },
+    ] });
+    app.get('/api/ready', ready.handler);
     app.get('/api/health', (_req, res) => res.json({
         status: 'ok', service: 'openvibe-studio', version: require('../package.json').version, drill_port: config.drillPort,
     }));

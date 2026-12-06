@@ -60,9 +60,10 @@ function createApp(opts = {}) {
     app.use(express.urlencoded({ extended: false }));
     app.use('/auth', sso.router(express));
     app.use(sso.optionalAuth());
-    // Readiness in openvibe-shared/ready's shape (12-05: Network's status page had no readiness to check, "unknown"):
+    // Readiness in openvibe-shared/ready's shape (12-05: Network's status page had no readiness to check, "unknown").
+    // A called service counts as reachable when its front page answers below 500 (public vhosts keep /api/health private):
     // its configuration, and (optional) Download, Pics and Video, the services it publishes to.
-    const reach = async (url) => { if (!url) return require('openvibe-shared/ready').skip('not configured'); const r = await fetch(new URL('/api/health', String(url)).href, { signal: AbortSignal.timeout(3000) }); return r.ok || `answered ${r.status}`; };
+    const reach = async (url) => { if (!url) return require('openvibe-shared/ready').skip('not configured'); const r = await fetch(new URL('/', String(url)).href, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(3000) }); return r.status < 500 || `answered ${r.status}`; };
     const ready = require('openvibe-shared/ready').createReadiness({ service: 'studio', release: release.release, checks: [
         { name: 'config', required: true, check: () => !!(config.downloadUrl || config.picsUrl || config.videoUrl) || 'no service addresses' },
         { name: 'download', required: false, cacheMs: 30000, check: () => reach(config.downloadUrl) },

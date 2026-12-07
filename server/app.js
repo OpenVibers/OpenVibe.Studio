@@ -57,6 +57,9 @@ function createApp(opts = {}) {
         baseUri: ["'self'"],
         formAction: ["'self'", 'https://openvibe.network'],
     } }, crossOriginEmbedderPolicy: false, referrerPolicy: { policy: 'strict-origin-when-cross-origin' } }));
+    // Every public page's Markdown version (openvibe-shared/agent-layer): /photo.md, or Accept: text/markdown. agent.json below stays this site's own.
+    require('openvibe-shared/agent-layer').mount({ use: (mw) => app.use((req, res, next) => (req.path === '/.well-known/agent.json' ? next() : mw(req, res, next))) },
+        { descriptor: { id: 'studio', name: 'OpenVibe.Studio', home: 'https://openvibe.studio/' } });
     app.use(express.urlencoded({ extended: false }));
     app.use('/auth', sso.router(express));
     app.use(sso.optionalAuth());
@@ -74,7 +77,7 @@ function createApp(opts = {}) {
     app.get('/api/health', (_req, res) => res.json({
         status: 'ok', service: 'openvibe-studio', version: require('../package.json').version, drill_port: config.drillPort,
     }));
-    app.get('/robots.txt', (_req, res) => res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://openvibe.studio/sitemap.xml\n'));
+    app.get('/robots.txt', (_req, res) => res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(seo.robotsTxt({ sitemaps: ['https://openvibe.studio/sitemap.xml'], disallow: ['/api/'] })));
     app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(
         '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
         '<url><loc>https://openvibe.studio/</loc></url><url><loc>https://openvibe.studio/photo</loc></url>' +

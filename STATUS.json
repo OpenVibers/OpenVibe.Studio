@@ -82,7 +82,7 @@
     "LightCraft reaches its first frame in about 2.5 s at 1280 px and 0.6 s at 390 px; PhotoCraft in about 1.3 s once its loader path is right",
     "a 4 GB Photoshop file passes PhotoCraft's cap but uses 2.7-3.0 GB of memory: a phone with 4 GB can run out of memory on big files",
     "neither app works offline: there is no service worker",
-    "OpenVibe.Download has no route that hands a file's bytes to a person's token yet, so a file opens here only through a public share link"
+    "a file opens from OpenVibe.Download with the person's own token (GET /api/v1/files/:id/content, 12-09), private ones included"
   ],
   "tests": [
     "the build smoke test (scripts/smoke.js, run by the bundles workflow)",

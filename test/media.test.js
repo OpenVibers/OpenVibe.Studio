@@ -47,7 +47,30 @@ test('a save is a start, the parts and a complete', async () => {
     assert.equal(seen[2][2], 'efgh');
 });
 
-test('the bytes of a file come through a public share, or the layer says so', async () => {
+test('the owner\'s bytes come with their own token, a private file included (12-09)', async () => {
+    const { fetchImpl, seen } = fakeFetch({
+        'https://openvibe.download/api/v1/files/f1': ok({ file: { id: 'f1', name: 'a.jpg', content_type: 'image/jpeg' }, shares: [] }),
+        'https://openvibe.download/api/v1/files/f1/content': (options) => {
+            assert.equal(options.headers.authorization, 'Bearer person-token');
+            return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([7, 8, 9, 10]).buffer };
+        },
+    });
+    const media = createMediaClient({ baseUrl: 'https://openvibe.download', fetchImpl });
+    const file = await media.downloadBytes('person-token', 'f1');
+    assert.equal(file.name, 'a.jpg');
+    assert.equal(file.contentType, 'image/jpeg');
+    assert.deepEqual([...file.bytes], [7, 8, 9, 10]);
+    assert.ok(!seen.some((entry) => entry[0].includes('/s/')), 'no share link needed');
+
+    const refused = fakeFetch({
+        'https://openvibe.download/api/v1/files/f1': ok({ file: { id: 'f1', name: 'a.jpg' }, shares: [{ slug: 'abc', public: true }] }),
+        'https://openvibe.download/api/v1/files/f1/content': { ok: false, status: 429, json: async () => ({}) },
+    });
+    const busy = createMediaClient({ baseUrl: 'https://openvibe.download', fetchImpl: refused.fetchImpl });
+    await assert.rejects(() => busy.downloadBytes('person-token', 'f1'), (error) => error.status === 429 && error.code === 'media.bytes.unavailable');
+});
+
+test('without the content route (404), the bytes come through a public share, or the layer says so', async () => {
     const { fetchImpl } = fakeFetch({
         'https://openvibe.download/api/v1/files/f1': ok({ file: { id: 'f1', name: 'a.jpg', content_type: 'image/jpeg' }, shares: [] }),
     });

@@ -142,6 +142,16 @@ test('the app pages wrap the app in the layer, with the sign-in state', async (t
     // Photo saves to OpenVibe by catching the app's own export (public/js/drivers.js, 12-09 walk), and the build and
     // licence sit under the editor so it opens near the top on a phone (12-09, UI note #294).
     const photoPage = await (await fetch(s.base + '/photo')).text();
+    // Its scripts by content (12-09: a deploy kept serving the old drivers.js for an hour): ?v=<hash>, kept for good.
+    const src = /<script src="(\/js\/drivers\.js\?v=([0-9a-f]{12}))"><\/script>/.exec(photoPage);
+    assert.ok(src, 'drivers.js is named by its content hash');
+    const want = require('crypto').createHash('sha256').update(require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'js', 'drivers.js'))).digest('hex').slice(0, 12);
+    assert.strictEqual(src[2], want, 'the hash is the file\'s');
+    assert.match(photoPage, /<script src="\/js\/studio\.js\?v=[0-9a-f]{12}"><\/script>/);
+    const js = await fetch(s.base + src[1]);
+    assert.strictEqual(js.status, 200);
+    assert.match(js.headers.get('cache-control') || '', /immutable/, 'a hashed address is kept for good');
+    assert.doesNotMatch((await fetch(s.base + '/js/drivers.js')).headers.get('cache-control') || '', /immutable/, 'a bare one is not');
     assert.match(photoPage, /data-action="save">Save to OpenVibe</, 'Photo offers Save to OpenVibe');
     assert.doesNotMatch(photoPage, /the file downloads to your device/, 'and no longer says the file can only download');
     const head = photoPage.indexOf('class="app-head"');

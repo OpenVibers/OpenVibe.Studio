@@ -100,6 +100,11 @@ function createApp(opts = {}) {
     release.mount(app, { registry: metrics.registry });
     app.use('/shared', require('openvibe-shared/serve').handler());
     app.use('/apps', createBundleFiles({ root: config.bundleRoot }));
+    // A script asked for by its content hash (server/pages.js jsUrl) is kept for good; anything else for an hour.
+    app.use((req, res, next) => {
+        if (/^\/js\/[\w.-]+\.js$/.test(req.path) && /^[0-9a-f]{12}$/.test(String(req.query.v || ''))) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        next();
+    });
     app.use(express.static(path.join(__dirname, '..', 'public'), { index: false, maxAge: '1h' }));
     app.use(createPages({ config, sso, media, pics, video }));
     app.use((err, _req, res, _next) => {

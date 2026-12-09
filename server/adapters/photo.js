@@ -20,10 +20,11 @@ const adapter = {
     },
     bundle: { path: 'photo', entry: 'index.html', query: '' },
     driver: 'photocraft',
-    capabilities: { open: true, save: false, commands: false },
+    // save: the driver catches the app's own export (public/js/drivers.js catchExport, 12-09).
+    capabilities: { open: true, save: true, commands: false },
     commands: [],
-    // The app's own way to keep a picture, named on the page since Save to OpenVibe cannot reach it (PhotoCraft's
-    // docs/user/guides/export-an-image.md; 12-09, UI note #294).
+    // The app's own way to export a picture (PhotoCraft's docs/user/guides/export-an-image.md; 12-09, UI note #294):
+    // what Save to OpenVibe asks the person to choose.
     exportHow: 'File › Export › Export As…, or File › Export › Quick Export as PNG',
 };
 

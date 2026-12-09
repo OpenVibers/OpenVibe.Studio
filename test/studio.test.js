@@ -139,11 +139,11 @@ test('the app pages wrap the app in the layer, with the sign-in state', async (t
     const person = await fetch(s.base + '/light', { headers: { cookie: 'ov_token=person-a' } });
     assert.match(await person.text(), /data-studio-signed-in="true"/);
 
-    // Photo cannot hand its file to the page: no disabled Save, its own export command named, and the build and licence
-    // under the editor so it opens near the top on a phone (12-09, UI note #294).
+    // Photo saves to OpenVibe by catching the app's own export (public/js/drivers.js, 12-09 walk), and the build and
+    // licence sit under the editor so it opens near the top on a phone (12-09, UI note #294).
     const photoPage = await (await fetch(s.base + '/photo')).text();
-    assert.doesNotMatch(photoPage, /data-action="save"/, 'no Save button it cannot use');
-    assert.match(photoPage, /File › Export › Export As…/, 'the app\'s own export, named');
+    assert.match(photoPage, /data-action="save">Save to OpenVibe</, 'Photo offers Save to OpenVibe');
+    assert.doesNotMatch(photoPage, /the file downloads to your device/, 'and no longer says the file can only download');
     const head = photoPage.indexOf('class="app-head"');
     const build = photoPage.indexOf('class="fine-print app-build"');
     assert.ok(head >= 0 && build > head && build > photoPage.indexOf('app-files'), 'the build line comes after the editor');
@@ -151,7 +151,7 @@ test('the app pages wrap the app in the layer, with the sign-in state', async (t
     const photo = await fetch(s.base + '/photo');
     const photoHtml = await photo.text();
     assert.match(photoHtml, /data-studio-driver="photocraft"/);
-    assert.match(photoHtml, /To keep your picture, use File › Export › Export As…/); // the way to keep it, in the app's words (UI note #294)
+    assert.match(photoHtml, /data-action="save"/); // Save to OpenVibe catches the app's own export (12-09 walk)
 });
 
 test('the bundles are served with the type and the cache rules the apps need', async (t) => {
@@ -225,7 +225,7 @@ test('the app catalogue, the attribution page and the small endpoints answer', a
     const apps = await (await fetch(s.base + '/api/v1/studio/apps')).json();
     assert.deepEqual(apps.apps.map((one) => one.id), ['photo', 'light']);
     assert.equal(apps.apps[1].capabilities.save, true);
-    assert.equal(apps.apps[0].capabilities.save, false);
+    assert.equal(apps.apps[0].capabilities.save, true, 'Photo saves through its export (12-09)');
     const attribution = await fetch(s.base + '/attribution');
     assert.equal(attribution.status, 200);
     const attributionHtml = await attribution.text();

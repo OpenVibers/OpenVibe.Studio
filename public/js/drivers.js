@@ -10,6 +10,49 @@
     if (typeof module === 'object' && module.exports) module.exports = drivers;
     else root.StudioDrivers = drivers;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    /**
+     * The next file the app downloads (a click on an <a download> with a blob: address), kept instead of downloaded.
+     * The blob is noted as the app makes its address (URL.createObjectURL, wrapped only while waiting): Studio's CSP has
+     * no blob: in connect-src, so the address cannot be fetched back.
+     */
+    function catchExport(win, timeout) {
+        return new Promise((resolve) => {
+            let done = false;
+            let timer = null;
+            const blobs = new Map();
+            const URLs = win.URL;
+            const make = URLs && typeof URLs.createObjectURL === 'function' ? URLs.createObjectURL : null;
+            if (make) {
+                URLs.createObjectURL = function (obj) {
+                    const url = make.call(URLs, obj);
+                    if (obj && typeof obj.arrayBuffer === 'function') blobs.set(String(url), obj);
+                    return url;
+                };
+            }
+            function finish(value) {
+                if (done) return;
+                done = true;
+                win.document.removeEventListener('click', onClick, true);
+                if (make) URLs.createObjectURL = make;
+                clearTimeout(timer);
+                resolve(value);
+            }
+            function onClick(event) {
+                const a = event.target && typeof event.target.closest === 'function' ? event.target.closest('a[download]') : null;
+                const href = a ? String(a.href || '') : '';
+                const blob = blobs.get(href);
+                if (!blob) return;   // not the app's export: the click goes on as it would
+                event.preventDefault();   // to the person's OpenVibe drive, not the browser's downloads
+                const name = a.getAttribute('download') || 'photocraft.png';
+                blob.arrayBuffer()
+                    .then((buf) => finish({ name: name, contentType: blob.type || 'application/octet-stream', bytes: new Uint8Array(buf) }))
+                    .catch(() => finish(null));
+            }
+            win.document.addEventListener('click', onClick, true);
+            timer = setTimeout(() => finish(null), timeout);
+        });
+    }
+
     function photocraft() {
         return {
             id: 'photocraft',
@@ -27,11 +70,23 @@
                 fire('drop');
                 return { ok: true, detail: 'Dropped ' + (file.name || 'the file') + ' into PhotoCraft.' };
             },
-            async save() {
-                return {
-                    ok: false, code: 'photo.save.unsupported',
-                    detail: "PhotoCraft's browser build has no scriptable export: export from the app and the file downloads to your browser.",
-                };
+            // PhotoCraft's browser build has no export a page can ask for, but its own export (File › Export) hands the
+            // file to the browser as a click on a hidden <a download href="blob:…"> (apps/photocraft-web/src/web.rs
+            // download(), v0.21.0). The frame is ours (same origin), so Save to OpenVibe asks the person to export and
+            // catches that click: the file goes to their OpenVibe drive instead of the browser's downloads (12-09 walk).
+            async save(ctx) {
+                const win = ctx.window;
+                if (!win || !win.document || typeof win.document.addEventListener !== 'function') {
+                    return { ok: false, code: 'photo.frame.missing', detail: 'The PhotoCraft frame is not ready yet.' };
+                }
+                if (typeof ctx.say === 'function') {
+                    ctx.say('In PhotoCraft, choose File › Export › Quick Export as PNG (or Export As…). Studio keeps the file for your OpenVibe drive.');
+                }
+                const file = await catchExport(win, ctx.exportWaitMs || 120000);
+                if (!file) {
+                    return { ok: false, code: 'photo.save.timeout', detail: 'Nothing was exported in two minutes. Press Save to OpenVibe, then choose File › Export in PhotoCraft.' };
+                }
+                return { ok: true, detail: 'PhotoCraft exported ' + file.name + '.', file: file };
             },
             async run() {
                 return { ok: false, code: 'photo.commands.unsupported', detail: "PhotoCraft's browser build has no scriptable commands." };

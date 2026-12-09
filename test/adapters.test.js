@@ -97,7 +97,67 @@ test('the light driver reports a command that failed, with the app\'s own words'
     assert.equal(ctx.sent[0].params, '{}');
 });
 
-test('the photo driver drops the file on the app and says it cannot save', async () => {
+/** A frame window with listeners, URL.createObjectURL and PhotoCraft's download() (web.rs v0.21.0): a blob address on a
+ *  hidden <a download>, then a click that downloads unless a listener prevents it. */
+function exportingWindow() {
+    const listeners = [];
+    let n = 0;
+    const downloads = [];
+    const win = fakeAppWindow();
+    win.document.addEventListener = (type, fn, capture) => listeners.push({ type, fn, capture });
+    win.document.removeEventListener = (type, fn) => { const i = listeners.findIndex((l) => l.type === type && l.fn === fn); if (i >= 0) listeners.splice(i, 1); };
+    win.URL = { createObjectURL: () => `blob:https://studio.test/${++n}` };
+    win.listeners = listeners;
+    win.downloads = downloads;
+    win.click = (a) => {
+        let prevented = false;
+        const event = { target: a, preventDefault: () => { prevented = true; } };
+        for (const l of listeners.slice()) if (l.type === 'click') l.fn(event);
+        if (!prevented) downloads.push(a.getAttribute('download'));
+    };
+    win.anchor = (href, name) => ({ href, getAttribute: (k) => (k === 'download' ? name : null), closest(sel) { return sel === 'a[download]' ? this : null; } });
+    // What the app does on File › Export › Quick Export as PNG.
+    win.exportPng = (name, bytes) => {
+        const blob = { type: 'image/png', arrayBuffer: async () => new Uint8Array(bytes).buffer };
+        const url = win.URL.createObjectURL(blob);
+        win.click(win.anchor(url, name));
+    };
+    return win;
+}
+
+test("Save to OpenVibe catches PhotoCraft's own export and keeps it from the browser's downloads (12-09 walk)", async () => {
+    const said = [];
+    const win = exportingWindow();
+    const ctx = fakeCtx({ say: (t) => said.push(t), exportWaitMs: 2000 });
+    ctx.window = win;
+    const realMake = win.URL.createObjectURL;
+    const saving = drivers.photocraft().save(ctx);
+    assert.match(said[0], /File › Export › Quick Export as PNG/, 'the person is told what to choose');
+    win.click(win.anchor('https://example.test/help', 'help.html'));   // an ordinary link: not the app's export
+    assert.deepEqual(win.downloads, ['help.html'], 'a click that is not an export goes on as it would');
+    win.exportPng('sunset.png', [137, 80, 78, 71]);
+    const saved = await saving;
+    assert.equal(saved.ok, true, saved.detail);
+    assert.deepEqual([saved.file.name, saved.file.contentType, Array.from(saved.file.bytes)], ['sunset.png', 'image/png', [137, 80, 78, 71]]);
+    assert.deepEqual(win.downloads, ['help.html'], 'the export did not also download');
+    assert.equal(win.listeners.length, 0, 'the listener is gone');
+    assert.equal(win.URL.createObjectURL, realMake, 'and createObjectURL is the app\'s own again');
+    win.exportPng('later.png', [1]);
+    assert.deepEqual(win.downloads, ['help.html', 'later.png'], 'an export after the save downloads as usual');
+});
+
+test('Save to OpenVibe gives up when nothing is exported, and says so', async () => {
+    const win = exportingWindow();
+    const ctx = fakeCtx({ exportWaitMs: 50 });
+    ctx.window = win;
+    const saved = await drivers.photocraft().save(ctx);
+    assert.equal(saved.ok, false);
+    assert.equal(saved.code, 'photo.save.timeout');
+    assert.match(saved.detail, /File › Export/);
+    assert.equal(win.listeners.length, 0);
+});
+
+test('the photo driver drops the file on the app', async () => {
     const ctx = fakeCtx();
     const win = fakeAppWindow();
     ctx.window = win;
@@ -108,7 +168,7 @@ test('the photo driver drops the file on the app and says it cannot save', async
     assert.equal(win.dropped[0].name, 'sunset.jpg');
     const save = await drivers.photocraft().save(ctx);
     assert.equal(save.ok, false);
-    assert.equal(save.code, 'photo.save.unsupported');
+    assert.equal(save.code, 'photo.frame.missing', 'a frame it cannot listen in answers at once');
     const run = await drivers.photocraft().run(ctx, 'library.info', {});
     assert.equal(run.ok, false);
 });

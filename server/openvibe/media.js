@@ -11,8 +11,9 @@ class StudioError extends Error {
 
 /**
  * OpenVibe.Download (MediaHub): the files a person owns, and the upload that puts a file there.
- * The API accepts a person's Network token as a Bearer; the byte route for a file does not, so
- * bytes come through a public share link (see downloadBytes).
+ * The API accepts a person's Network token as a Bearer, the bytes of their own files included
+ * (GET /api/v1/files/:id/content, MediaHub #579, 12-09); a public share link is the way only while
+ * a Download without that route answers 404 for it (see downloadBytes).
  */
 function createMediaClient({ baseUrl, fetchImpl = globalThis.fetch }) {
     const root = String(baseUrl || '').replace(/\/+$/, '');
@@ -49,6 +50,17 @@ function createMediaClient({ baseUrl, fetchImpl = globalThis.fetch }) {
             const info = await this.getFile(token, id);
             const file = info.file;
             if (!file) throw new StudioError(404, 'media.file_not_found', 'No such file in your OpenVibe.Download drive.');
+            // The owner's own bytes, with their token: a private file opens too (plan 8.4b, 12-09).
+            const own = await fetchImpl(root + '/api/v1/files/' + encodeURIComponent(file.id) + '/content', {
+                headers: { authorization: 'Bearer ' + token, accept: '*/*' },
+            });
+            if (own.ok) {
+                return { name: file.name, contentType: file.content_type || 'application/octet-stream', bytes: Buffer.from(await own.arrayBuffer()) };
+            }
+            // getFile just found it, so a 404 here is a Download without the route yet: a public share link still works.
+            if (own.status !== 404) {
+                throw new StudioError(own.status, 'media.bytes.unavailable', 'OpenVibe.Download returned ' + own.status + ' for the file\'s bytes.');
+            }
             const share = info.shares.find((one) => one && (one.public === true || one.state === 'public'));
             if (!share) {
                 throw new StudioError(501, 'media.bytes.unavailable',

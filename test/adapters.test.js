@@ -27,8 +27,9 @@ test('an adapter that is missing a part of the contract is refused', () => {
     assert.throws(() => assertAdapter(noCommands), /command/);
 });
 
-function fakeAppWindow() {
+function fakeAppWindow({ canvas = true } = {}) {
     const events = [];
+    const docEvents = [];
     const dropped = [];
     class FakeFile {
         constructor(parts, name, options) { this.parts = parts; this.name = name; this.type = (options || {}).type; }
@@ -37,14 +38,16 @@ function fakeAppWindow() {
         constructor() { this.items = { add: (file) => dropped.push(file) }; }
     }
     class FakeDragEvent {
-        constructor(type, init) { this.type = type; this.dataTransfer = (init || {}).dataTransfer; }
+        constructor(type, init) { const o = init || {}; this.type = type; this.dataTransfer = o.dataTransfer; this.clientX = o.clientX; this.clientY = o.clientY; }
     }
+    // The app's canvas (PhotoCraft's eframe listens for drops here), placed below a 40 px bar.
+    const appCanvas = canvas ? { dispatchEvent: (event) => { events.push(event); return true; }, getBoundingClientRect: () => ({ left: 0, top: 40, width: 800, height: 560 }) } : null;
     return {
-        events, dropped,
+        events, docEvents, dropped,
         DataTransfer: FakeDataTransfer,
         File: FakeFile,
         DragEvent: FakeDragEvent,
-        document: { dispatchEvent: (event) => { events.push(event); return true; } },
+        document: { dispatchEvent: (event) => { docEvents.push(event); return true; }, querySelector: (sel) => (sel === 'canvas' ? appCanvas : null) },
     };
 }
 
@@ -163,7 +166,12 @@ test('the photo driver drops the file on the app', async () => {
     ctx.window = win;
     const result = await drivers.photocraft().open(ctx, { name: 'sunset.jpg', bytes: new Uint8Array([1, 2, 3]) });
     assert.equal(result.ok, true);
+    assert.equal(result.detail, 'Opened sunset.jpg in PhotoCraft.');
+    // Codex 12-09: a drop fired on the document never reached the app (eframe listens on its canvas), so the picture
+    // stayed on the welcome screen. It goes to the canvas, at its top-left corner (the menu bar: opened, not placed).
     assert.deepEqual(win.events.map((event) => event.type), ['dragenter', 'dragover', 'drop']);
+    assert.deepEqual(win.docEvents, [], 'nothing is fired on the document');
+    assert.deepEqual([win.events[2].clientX, win.events[2].clientY], [4, 44]);
     assert.equal(win.dropped.length, 1);
     assert.equal(win.dropped[0].name, 'sunset.jpg');
     const save = await drivers.photocraft().save(ctx);
@@ -171,6 +179,17 @@ test('the photo driver drops the file on the app', async () => {
     assert.equal(save.code, 'photo.frame.missing', 'a frame it cannot listen in answers at once');
     const run = await drivers.photocraft().run(ctx, 'library.info', {});
     assert.equal(run.ok, false);
+});
+
+test('the photo driver waits for the app to start, and says so when it never does', async () => {
+    const ctx = fakeCtx({ canvasWaitMs: 300 });
+    const win = fakeAppWindow({ canvas: false });
+    ctx.window = win;
+    const result = await drivers.photocraft().open(ctx, { name: 'sunset.jpg', bytes: new Uint8Array([1]) });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'photo.canvas.missing');
+    assert.match(result.detail, /press Open again/);
+    assert.deepEqual([win.events, win.docEvents], [[], []], 'nothing was dropped anywhere');
 });
 
 test('a fake app is enough to drive every driver, and each one answers', async () => {

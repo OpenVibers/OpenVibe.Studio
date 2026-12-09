@@ -53,6 +53,20 @@
         });
     }
 
+    // PhotoCraft's canvas, once the app has drawn it (it starts a moment after the frame loads).
+    function appCanvas(win, waitMs) {
+        return new Promise((resolve) => {
+            const started = Date.now();
+            (function look() {
+                const canvas = typeof win.document.querySelector === 'function' ? win.document.querySelector('canvas') : null;
+                const rect = canvas && typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+                if (canvas && rect && rect.width > 0 && rect.height > 0) return resolve({ canvas: canvas, rect: rect });
+                if (Date.now() - started >= waitMs) return resolve(null);
+                setTimeout(look, 200);
+            })();
+        });
+    }
+
     function photocraft() {
         return {
             id: 'photocraft',
@@ -61,14 +75,23 @@
                 if (!win || !win.document) {
                     return { ok: false, code: 'photo.frame.missing', detail: 'The PhotoCraft frame is not ready yet.' };
                 }
+                // eframe (0.37) listens for drops on the app's canvas, not the document: a drop fired on the document
+                // never reached it, and the picture stayed on the welcome screen (Codex 12-09). The drop lands at the
+                // canvas's top-left corner, the menu bar, where PhotoCraft opens a file as its own picture (on an open
+                // document's canvas it would place it as a layer: web.rs listen_drag, v0.21.0).
+                const found = await appCanvas(win, ctx.canvasWaitMs || 20000);
+                if (!found) {
+                    return { ok: false, code: 'photo.canvas.missing', detail: 'PhotoCraft has not finished starting. Wait a moment, then press Open again.' };
+                }
                 const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes || []);
                 const transfer = new win.DataTransfer();
                 transfer.items.add(new win.File([bytes], file.name || 'photo.jpg', { type: file.type || 'application/octet-stream' }));
-                const fire = (type) => win.document.dispatchEvent(new win.DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+                const init = { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: found.rect.left + 4, clientY: found.rect.top + 4 };
+                const fire = (type) => found.canvas.dispatchEvent(new win.DragEvent(type, init));
                 fire('dragenter');
                 fire('dragover');
                 fire('drop');
-                return { ok: true, detail: 'Dropped ' + (file.name || 'the file') + ' into PhotoCraft.' };
+                return { ok: true, detail: 'Opened ' + (file.name || 'the file') + ' in PhotoCraft.' };
             },
             // PhotoCraft's browser build has no export a page can ask for, but its own export (File › Export) hands the
             // file to the browser as a click on a hidden <a download href="blob:…"> (apps/photocraft-web/src/web.rs

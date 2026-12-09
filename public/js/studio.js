@@ -69,6 +69,7 @@
         window: iframe ? iframe.contentWindow : null,
         nextSave: nextSave,
         nextResponse: nextResponse,
+        say: say,   // a driver that needs the person's hand says what to do (PhotoCraft's export)
     };
 
     window.addEventListener('message', (event) => {

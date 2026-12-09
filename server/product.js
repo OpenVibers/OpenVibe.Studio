@@ -10,7 +10,7 @@ const APPS = [
         limits: [
             'Heavy first load. The app ships its module as gzip parts, so the first frame takes seconds on a slow line.',
             'Memory. A 4 GB Photoshop file passed the app\'s 4 GB cap but used 2.7-3.0 GB of memory; a phone with 4 GB can run out of memory on big files.',
-            'No scriptable export in the browser build. Save to OpenVibe is not offered for Photo: export from the app and the file downloads to your browser.',
+            'No scriptable export in the browser build. Save to OpenVibe asks you to export from the app (File › Export), and Studio keeps that file for your OpenVibe drive instead of downloading it.',
         ],
         upstream: 'https://github.com/storytold/photocraft',
         licence: 'MIT OR Apache-2.0',

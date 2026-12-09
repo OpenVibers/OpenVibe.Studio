@@ -6,6 +6,20 @@ const { ADAPTERS } = require('./adapters');
 const { hasBundle } = require('./bundles');
 const { APPS } = require('./product');
 
+// The page's own scripts by content (12-09, Codex: after a deploy Cloudflare and the browser kept serving the old
+// drivers.js for up to the hour /js was cached, so Save to OpenVibe ran old code). The hash changes with the file, so a
+// new release is a new address; app.js keeps an address with ?v= for good.
+const PUBLIC_JS = require('path').join(__dirname, '..', 'public', 'js');
+const versions = new Map();
+function jsUrl(file) {
+    if (!versions.has(file)) {
+        let v = '';
+        try { v = require('crypto').createHash('sha256').update(require('fs').readFileSync(require('path').join(PUBLIC_JS, file))).digest('hex').slice(0, 12); } catch { v = ''; }
+        versions.set(file, v);
+    }
+    return `/js/${file}${versions.get(file) ? `?v=${versions.get(file)}` : ''}`;
+}
+
 function createPages({ config, sso, pics, video }) {
     const r = express.Router();
     const viewerOf = (req) => req.user || req.viewer || { kind: 'anonymous' };
@@ -87,7 +101,7 @@ function createPages({ config, sso, pics, video }) {
               '" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe></div>'
             : '<p class="app-missing">The ' + esc(adapter.title) + ' bundle is not installed on this server yet. ' +
               'The deploy fetches it from the build artifacts by tag and checksum; a bundle is never kept in git.</p>';
-        const scripts = '<script src="/js/drivers.js"></script><script src="/js/studio.js"></script>';
+        const scripts = `<script src="${jsUrl('drivers.js')}"></script><script src="${jsUrl('studio.js')}"></script>`;
         const openAttrs = open && open.source
             ? ' data-studio-open-source="' + esc(open.source) + '" data-studio-open-id="' + esc(open.id || '') +
               '" data-studio-open-name="' + esc(open.name || '') + '"'

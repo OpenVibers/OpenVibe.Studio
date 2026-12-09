@@ -57,24 +57,28 @@ function createPages({ config, sso, pics, video }) {
         const src = '/apps/' + adapter.bundle.path + '/' + adapter.bundle.entry + (adapter.bundle.query || '');
         const commands = adapter.commands.map((command) =>
             '<button class="button-quiet" type="button" data-command="' + esc(command.id) + '" title="' + esc(command.description || command.title) + '">' + esc(command.title) + '</button>').join('');
+        // An app that cannot hand its file to the page says how to keep it in its own words (its menu command), and shows
+        // no disabled Save button (12-09, UI note #294).
         const saveNote = adapter.capabilities.save ? '' :
-            'Save to OpenVibe is not available for this app: its browser build has no scriptable export, so export from the app and the file downloads to your browser.';
+            (adapter.exportHow ? `To keep your picture, use ${adapter.exportHow} in the app: the file downloads to your device.`
+                : 'To keep your picture, export it from the app: the file downloads to your device.');
         const sourceLine = open && open.label
             ? '<p class="fine-print app-source">From ' + (open.href ? '<a href="' + esc(open.href) + '" rel="noopener">' + esc(open.label) + '</a>' : esc(open.label)) +
               (open.name ? ' · ' + esc(open.name) : '') + '</p>'
             : '';
+        // The editor opens near the top on a phone: the build and licence go below it (12-09, UI note #294).
         const head = '<section class="app-head"><div>' +
             '<h1>' + esc(adapter.title) + '</h1>' + sourceLine +
-            '<p>Build ' + esc(adapter.base.tag) + ' of ' + esc(adapter.base.repository.replace('https://github.com/', '')) +
-            ', built by ' + esc(adapter.base.builtBy) + '. Licence: ' + esc(adapter.base.licence) + '.</p>' +
             '</div><div class="app-actions">' +
             '<button class="button-secondary" type="button" data-action="open">Open from OpenVibe</button>' +
-            '<button class="button-secondary" type="button" data-action="save"' + (adapter.capabilities.save ? '' : ' disabled') + '>Save to OpenVibe</button>' +
+            (adapter.capabilities.save ? '<button class="button-secondary" type="button" data-action="save">Save to OpenVibe</button>' : '') +
             (commands ? '<span class="app-commands">' + commands + '</span>' : '') +
             '</div>' +
             '<p class="app-status" data-role="status" aria-live="polite"></p>' +
-            (saveNote ? '<p class="fine-print">' + esc(saveNote) + '</p>' : '') +
+            (saveNote ? '<p class="app-export">' + esc(saveNote) + '</p>' : '') +
             '</section>';
+        const build = '<p class="fine-print app-build">Build ' + esc(adapter.base.tag) + ' of ' + esc(adapter.base.repository.replace('https://github.com/', '')) +
+            ', built by ' + esc(adapter.base.builtBy) + '. Licence: ' + esc(adapter.base.licence) + '.</p>';
         const files = '<div class="app-files" data-role="files" hidden><h2>Your OpenVibe files</h2>' +
             '<ul data-role="file-list"></ul><p data-role="files-note" class="fine-print"></p></div>' +
             '<pre class="app-output" data-role="output" hidden></pre>';
@@ -89,7 +93,7 @@ function createPages({ config, sso, pics, video }) {
               '" data-studio-open-name="' + esc(open.name || '') + '"'
             : '';
         return '<section class="app-shell" data-studio-app="' + esc(adapter.id) + '" data-studio-driver="' + esc(adapter.driver) +
-            '" data-studio-signed-in="' + (isPerson(viewer) ? 'true' : 'false') + '"' + openAttrs + '>' + head + files + frame + '</section>' + scripts;
+            '" data-studio-signed-in="' + (isPerson(viewer) ? 'true' : 'false') + '"' + openAttrs + '>' + head + files + frame + build + '</section>' + scripts;
     };
 
     const clock = (seconds) => {

@@ -139,10 +139,19 @@ test('the app pages wrap the app in the layer, with the sign-in state', async (t
     const person = await fetch(s.base + '/light', { headers: { cookie: 'ov_token=person-a' } });
     assert.match(await person.text(), /data-studio-signed-in="true"/);
 
+    // Photo cannot hand its file to the page: no disabled Save, its own export command named, and the build and licence
+    // under the editor so it opens near the top on a phone (12-09, UI note #294).
+    const photoPage = await (await fetch(s.base + '/photo')).text();
+    assert.doesNotMatch(photoPage, /data-action="save"/, 'no Save button it cannot use');
+    assert.match(photoPage, /File › Export › Export As…/, 'the app\'s own export, named');
+    const head = photoPage.indexOf('class="app-head"');
+    const build = photoPage.indexOf('class="fine-print app-build"');
+    assert.ok(head >= 0 && build > head && build > photoPage.indexOf('app-files'), 'the build line comes after the editor');
+
     const photo = await fetch(s.base + '/photo');
     const photoHtml = await photo.text();
     assert.match(photoHtml, /data-studio-driver="photocraft"/);
-    assert.match(photoHtml, /no scriptable export/);
+    assert.match(photoHtml, /To keep your picture, use File › Export › Export As…/); // the way to keep it, in the app's words (UI note #294)
 });
 
 test('the bundles are served with the type and the cache rules the apps need', async (t) => {

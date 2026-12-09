@@ -22,6 +22,9 @@ const adapter = {
     driver: 'photocraft',
     capabilities: { open: true, save: false, commands: false },
     commands: [],
+    // The app's own way to keep a picture, named on the page since Save to OpenVibe cannot reach it (PhotoCraft's
+    // docs/user/guides/export-an-image.md; 12-09, UI note #294).
+    exportHow: 'File › Export › Export As…, or File › Export › Quick Export as PNG',
 };
 
 module.exports = assertAdapter(adapter);

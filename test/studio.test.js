@@ -266,6 +266,9 @@ test('the app catalogue, the attribution page and the small endpoints answer', a
     { const r = await fetch(s.base + '/release.json'); assert.equal(r.status, 200, 'the navbar release watch polls /release.json'); assert.equal((await r.json()).service, 'studio'); }
     // The release watch then listens on openvibe.events for new releases: the page's CSP must let it (11-09 sweep).
     assert.match((await fetch(s.base + '/')).headers.get('content-security-policy') || '', /connect-src[^;]*https:\/\/openvibe\.events/);
+    // The network bar asks openvibe.chat for a signed-in person's unread DMs (12-09, Codex's 404 recheck: refused on every
+    // Studio page, signed in, the only site of 36 whose policy left Chat out).
+    assert.match((await fetch(s.base + '/')).headers.get('content-security-policy') || '', /connect-src[^;]*https:\/\/openvibe\.chat/);
     // Avatars are served from openvibe.media (the Network's /avatar/<name> redirects there): img-src must let them show.
     assert.match((await fetch(s.base + '/')).headers.get('content-security-policy') || '', /img-src[^;]*https:\/\/openvibe\.media(?:[ ;]|$)/);
     assert.match((await fetch(s.base + '/')).headers.get('content-security-policy') || '', /frame-src 'self' https:\/\/openvibe\.network(?:;|$)/);

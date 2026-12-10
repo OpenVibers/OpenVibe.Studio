@@ -388,3 +388,22 @@ test('GET /metrics: the release, HTTP counts and process numbers, to loopback on
     const s = await serve(); t.after(s.close);
     await checkMetrics(s.base, 'studio');
 });
+
+test('a missing page answers 404 with the not-found card in the Studio page, never Express\'s bare line', async (t) => {
+    // 12-09, the error-page walk (UI note #354): "Cannot GET /…" with no bar, no footer and a 980 px layout on a phone.
+    const s = await serve(); t.after(s.close);
+    const res = await fetch(s.base + '/this-page-does-not-exist-1209', { headers: { accept: 'text/html' } });
+    const html = await res.text();
+    assert.equal(res.status, 404);
+    assert.match(html, /<meta name="viewport"/, 'a phone layout');
+    assert.match(html, /id="navbar-mount"/, 'the network bar');
+    assert.match(html, /<h1 id="ovk-gone-h" class="ovk-gone-title">Page not found<\/h1>/, 'the not-found card');
+    assert.match(html, />Studio home</, 'a way on');
+    assert.match(html, /noindex/, 'never indexed');
+    assert.ok(!/Cannot GET/.test(html));
+    const api = await fetch(s.base + '/api/v1/studio/nope-1209', { headers: { accept: 'application/json' } });
+    assert.equal(api.status, 404);
+    const client = await fetch(s.base + '/nope-1209', { headers: { accept: 'application/json' } });
+    assert.equal(client.status, 404);
+    assert.deepEqual(await client.json(), { error: 'not_found' }, 'a client that is not a browser gets JSON');
+});

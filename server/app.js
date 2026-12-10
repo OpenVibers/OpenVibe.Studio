@@ -49,7 +49,7 @@ function createApp(opts = {}) {
         styleSrc: ["'self'", "'unsafe-inline'", 'https://openvibe.network', 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'https://openvibe.network', 'https://openvibe.media'],
-        connectSrc: ["'self'", 'https://openvibe.network', 'https://openvibe.download', 'https://openvibe.pics', 'https://cloudflareinsights.com', 'https://openvibe.events'],
+        connectSrc: ["'self'", 'https://openvibe.network', 'https://openvibe.download', 'https://openvibe.pics', 'https://cloudflareinsights.com', 'https://openvibe.events', 'https://openvibe.chat'],
         frameSrc: ["'self'", 'https://openvibe.network'],
         frameAncestors: ["'none'"],
         objectSrc: ["'none'"],

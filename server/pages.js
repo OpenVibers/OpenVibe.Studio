@@ -250,6 +250,16 @@ function createPages({ config, sso, pics, video }) {
         send(res, { title: 'Attribution', body: body, viewer: viewerOf(req), config: config, path: '/attribution' });
     });
 
+    // Anything else (12-09, the error-page walk, UI note #354: Express's bare "Cannot GET /…", no bar, no footer, a
+    // 980 px layout on a phone): a browser gets the network's not-found card in the Studio page; the API and other
+    // clients a JSON 404. Never indexed.
+    r.use((req, res) => {
+        res.status(404);
+        if (!/\btext\/html\b/.test(req.get('accept') || '') || req.path.startsWith('/api/')) return res.json({ error: 'not_found' });
+        const body = require('openvibe-shared/kit').gone({ title: 'Page not found', text: 'There is nothing at this address. It may have moved, or the link has a typo.',
+            actions: [{ href: '/', label: 'Studio home' }, { href: '/photo', label: 'Open Photo' }, { href: '/light', label: 'Open Light' }] });
+        return send(res, { title: 'Page not found', body, viewer: viewerOf(req), config, path: req.path, robots: 'noindex, follow' }, 404);
+    });
     return r;
 }
 

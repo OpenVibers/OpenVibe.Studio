@@ -100,6 +100,54 @@ function createMediaClient({ baseUrl, fetchImpl = globalThis.fetch }) {
             });
             return done.file || { name: name, size: bytes.length };
         },
+
+        /**
+         * The same upload from a stream (12-11, plan item 11: "never buffered whole in a Node process"): the size comes
+         * first (the request's Content-Length), then each part goes to OpenVibe.Download as soon as it is full, so at most
+         * one part is held. A stream longer or shorter than it said is refused before the upload completes.
+         */
+        async uploadStream(token, file) {
+            const size = Number(file.size);
+            if (!Number.isSafeInteger(size) || size <= 0) throw new StudioError(411, 'studio.save.length_required', 'Say how big the file is (Content-Length).');
+            const name = String(file.name || 'export');
+            const contentType = file.contentType || 'application/octet-stream';
+            const start = await request(token, '/files', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ name: name, size: size, content_type: contentType }),
+            });
+            const upload = start.upload || {};
+            if (!upload.id) throw new StudioError(502, 'media.upload.unavailable', 'OpenVibe.Download did not start an upload.');
+            const partSize = Math.max(1, Number(upload.part_size) || size);
+            const put = (part, body) => request(token, '/uploads/' + encodeURIComponent(upload.id) + '/parts/' + part, {
+                method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: body,
+            });
+            let part = 1;
+            let held = [];
+            let have = 0;
+            let total = 0;
+            for await (const chunk of file.stream) {
+                const c = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                total += c.length;
+                if (total > size) throw new StudioError(413, 'studio.save.too_long', 'The file was longer than it said.');
+                held.push(c); have += c.length;
+                while (have >= partSize) {
+                    const all = held.length === 1 ? held[0] : Buffer.concat(held, have);
+                    await put(part++, all.subarray(0, partSize));
+                    const rest = all.subarray(partSize);
+                    held = rest.length ? [rest] : [];
+                    have = rest.length;
+                }
+            }
+            if (total !== size) throw new StudioError(400, 'studio.save.too_short', 'The file was shorter than it said.');
+            if (have > 0) await put(part++, held.length === 1 ? held[0] : Buffer.concat(held, have));
+            const done = await request(token, '/uploads/' + encodeURIComponent(upload.id) + '/complete', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: '{}',
+            });
+            return done.file || { name: name, size: size };
+        },
     };
 }
 

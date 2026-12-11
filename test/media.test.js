@@ -47,6 +47,34 @@ test('a save is a start, the parts and a complete', async () => {
     assert.equal(seen[2][2], 'efgh');
 });
 
+test('a save streams a part at a time, and a stream that lies about its length is refused (12-11)', async () => {
+    const { Readable } = require('stream');
+    const routes = {
+        'https://openvibe.download/api/v1/files': ok({ upload: { id: 'up2', part_size: 4, parts_expected: 3, missing: [1, 2, 3] } }, 201),
+        'https://openvibe.download/api/v1/uploads/up2/parts/1': ok({}),
+        'https://openvibe.download/api/v1/uploads/up2/parts/2': ok({}),
+        'https://openvibe.download/api/v1/uploads/up2/parts/3': ok({}),
+        'https://openvibe.download/api/v1/uploads/up2/complete': ok({ file: { id: 'file_s', name: 'big.mp4' } }),
+    };
+    let { fetchImpl, seen } = fakeFetch(routes);
+    let media = createMediaClient({ baseUrl: 'https://openvibe.download', fetchImpl });
+    // Chunks that do not line up with parts: 'ab', 'cdefg', 'hij' → parts 'abcd', 'efgh', 'ij'.
+    const file = await media.uploadStream('person-token', { name: 'big.mp4', contentType: 'video/mp4', size: 10, stream: Readable.from([Buffer.from('ab'), Buffer.from('cdefg'), Buffer.from('hij')]) });
+    assert.equal(file.id, 'file_s');
+    assert.deepEqual(seen.map((e) => e[0].replace('https://openvibe.download/api/v1', '') + ' ' + e[1]), ['/files POST', '/uploads/up2/parts/1 PUT', '/uploads/up2/parts/2 PUT', '/uploads/up2/parts/3 PUT', '/uploads/up2/complete POST']);
+    assert.deepEqual([seen[1][2], seen[2][2], seen[3][2]], ['abcd', 'efgh', 'ij']);
+    assert.equal(JSON.parse(seen[0][2]).size, 10, 'the size goes first');
+    ({ fetchImpl, seen } = fakeFetch(routes));
+    media = createMediaClient({ baseUrl: 'https://openvibe.download', fetchImpl });
+    await assert.rejects(media.uploadStream('t', { name: 'x', size: 4, stream: Readable.from([Buffer.from('abcdef')]) }), /longer than it said/);
+    assert.ok(!seen.some((e) => /complete/.test(e[0])), 'never completed');
+    ({ fetchImpl, seen } = fakeFetch(routes));
+    media = createMediaClient({ baseUrl: 'https://openvibe.download', fetchImpl });
+    await assert.rejects(media.uploadStream('t', { name: 'x', size: 10, stream: Readable.from([Buffer.from('abc')]) }), /shorter than it said/);
+    assert.ok(!seen.some((e) => /complete/.test(e[0])), 'never completed');
+    await assert.rejects(media.uploadStream('t', { name: 'x', size: 0, stream: Readable.from([]) }), /how big/);
+});
+
 test('the owner\'s bytes come with their own token, a private file included (12-09)', async () => {
     const { fetchImpl, seen } = fakeFetch({
         'https://openvibe.download/api/v1/files/f1': ok({ file: { id: 'f1', name: 'a.jpg', content_type: 'image/jpeg' }, shares: [] }),

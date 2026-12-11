@@ -35,6 +35,8 @@ const fakeMedia = {
     calls: [],
     listFiles: async (token) => { fakeMedia.calls.push(['list', token]); return { files: [{ id: 'file_a', name: 'sunset.jpg', content_type: 'image/jpeg', size: 12 }], folders: [], usage: { bytes: 12 } }; },
     downloadBytes: async (token, id) => { fakeMedia.calls.push(['bytes', token, id]); throw Object.assign(new Error('no byte route'), { status: 501, code: 'media.bytes.unavailable', detail: 'no public share' }); },
+    // The save streams (12-11): the fake reads the stream the route hands it, so the count is what really arrived.
+    uploadStream: async (token, file) => { let n = 0; for await (const c of file.stream) n += c.length; fakeMedia.calls.push(['upload', token, file.name, n, file.size]); return { id: 'file_new', name: file.name, size: n }; },
     uploadFile: async (token, file) => { fakeMedia.calls.push(['upload', token, file.name, file.bytes.length]); return { id: 'file_new', name: file.name, size: file.bytes.length }; },
 };
 
@@ -204,7 +206,7 @@ test('saving needs a signed-in person', async (t) => {
     });
     assert.equal(person.status, 201);
     const upload = fakeMedia.calls.find((call) => call[0] === 'upload');
-    assert.deepEqual(upload, ['upload', 'person-a', 'export.jpg', 5]);
+    assert.deepEqual(upload, ['upload', 'person-a', 'export.jpg', 5, 5], 'all five bytes, streamed, and the size it said');
 });
 
 test('the files listing uses the person token and reports a source that fails', async (t) => {

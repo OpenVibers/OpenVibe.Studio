@@ -111,19 +111,26 @@ function createApi({ config, sso, media, pics, video }) {
         res.json(out);
     }));
 
-    r.post('/save', express.raw({ type: '*/*', limit: '256mb' }), wrap(async (req, res) => {
+    // The export streams through to OpenVibe.Download a part at a time (12-11, plan item 11): it used to be read whole into
+    // memory (express.raw, up to 256 MB) before the first byte went on.
+    const SAVE_MAX = 256 * 1024 * 1024;
+    r.post('/save', wrap(async (req, res) => {
         const value = token(req, res);
         if (!value) return;
-        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-        if (!body.length) {
-            res.status(422).type('application/problem+json').json({
-                type: 'about:blank', title: 'Nothing to save', status: 422, code: 'studio.save.empty',
-            });
+        const size = Number(req.get('content-length'));
+        if (!Number.isSafeInteger(size) || size <= 0) {
+            res.status(size === 0 ? 422 : 411).type('application/problem+json').json(size === 0
+                ? { type: 'about:blank', title: 'Nothing to save', status: 422, code: 'studio.save.empty' }
+                : { type: 'about:blank', title: 'Say how big the file is', status: 411, code: 'studio.save.length_required' });
+            return;
+        }
+        if (size > SAVE_MAX) {
+            res.status(413).type('application/problem+json').json({ type: 'about:blank', title: 'Too big to save here (256 MB at most)', status: 413, code: 'studio.save.too_big' });
             return;
         }
         const name = String(req.get('x-file-name') || 'export');
         const contentType = req.get('content-type') || 'application/octet-stream';
-        const file = await media.uploadFile(value, { name: name, contentType: contentType, bytes: body });
+        const file = await media.uploadStream(value, { name: name, contentType: contentType, size: size, stream: req });
         res.status(201).json({ file });
     }));
 

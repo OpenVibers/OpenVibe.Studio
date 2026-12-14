@@ -5,7 +5,9 @@
 html { background: var(--paper); color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 body { margin: 0; }
 .studio-page { box-sizing: border-box; max-width: 1180px; margin: 0 auto; padding: 12px 24px 80px; }
-.studio-page a { color: var(--accent); text-underline-offset: 3px; }
+/* A text link takes the accent; a kit button keeps its own colours (12-13, Codex's UI note #791: in Abyss the accent is
+   white, and this rule painted the 404's primary Studio home white on its white fill). */
+.studio-page a:not(.ovk-btn) { color: var(--accent); text-underline-offset: 3px; }
 .hero { padding: 56px 0 40px; max-width: 780px; }
 .hero h1, .page-intro h1, .app-head h1 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); line-height: 1.05; letter-spacing: -.045em; margin: 12px 0 18px; }
 .hero p, .page-intro p, .app-head p { color: var(--muted); font-size: 1.06rem; line-height: 1.6; max-width: 68ch; }

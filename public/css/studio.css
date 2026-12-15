@@ -8,7 +8,7 @@ body { margin: 0; }
 /* A text link takes the accent; a kit button keeps its own colours (12-13, Codex's UI note #791: in Abyss the accent is
    white, and this rule painted the 404's primary Studio home white on its white fill). */
 .studio-page a:not(.ovk-btn) { color: var(--accent); text-underline-offset: 3px; }
-.hero { padding: 56px 0 40px; max-width: 780px; }
+.hero { padding: 24px 0 40px; max-width: 780px; }
 .hero h1, .page-intro h1, .app-head h1 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); line-height: 1.05; letter-spacing: -.045em; margin: 12px 0 18px; }
 .hero p, .page-intro p, .app-head p { color: var(--muted); font-size: 1.06rem; line-height: 1.6; max-width: 68ch; }
 .eyebrow { font-size: .75rem; font-weight: 800; letter-spacing: .12em; color: var(--accent); }
@@ -51,7 +51,7 @@ body { margin: 0; }
 .page-intro { padding: 40px 0 10px; }
 @media (max-width: 520px) {
   .studio-page { padding: 12px 16px 60px; }
-  .hero { padding: 34px 0 26px; }
+  .hero { padding: 16px 0 26px; }
   .app-frame { height: 72vh; }
 }
 

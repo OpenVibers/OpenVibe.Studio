@@ -243,7 +243,7 @@ function createPages({ config, sso, pics, video }) {
             '</a> at tag ' + esc(adapter.base.tag) + '. Licence files kept with the build: ' +
             esc(adapter.base.licenceFiles.join(', ')) + '.</li>').join('');
         const body = '<section class="page-intro"><h1>Attribution</h1>' +
-            '<p>Studio hosts builds of open-source projects. Each one keeps its own licence and its own attribution files; here they are in full.</p></section>' +
+            '<p>Studio hosts builds of open-source projects. Each one keeps its own licence and attribution files with the build; this page names those files and links each upstream repository.</p></section>' +
             '<ul class="limit-list">' + rows + '</ul>' +
             '<p class="fine-print">OpenVibe.Studio is MIT licensed. The apps are the work of their own authors and are used under their own terms; ' +
             'OpenVibe.Studio hosts a build of them and is not otherwise connected to the upstream projects.</p>';

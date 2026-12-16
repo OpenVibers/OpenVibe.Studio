@@ -17,7 +17,9 @@ body { margin: 0; }
   padding: 0 18px; border: 1px solid transparent; border-radius: 12px; font-weight: 700; text-decoration: none;
   cursor: pointer; font-size: .95rem;
 }
-.button-primary { background: var(--accent); color: white !important; }
+/* The theme's strong accent and the ink made for it (openvibe-shared builtin-themes): white on the light accent read
+   1.86:1 on teal (12-16, Studio notes 828, 829, 1044…). */
+.button-primary { background: var(--accent-strong, var(--accent)); color: var(--on-accent-strong, #fff) !important; }
 .button-secondary { background: var(--panel); border-color: var(--line); color: inherit; }
 .button-quiet { background: var(--panel); border-color: var(--line); min-height: 38px; padding: 0 14px; font-size: .9rem; color: inherit; }
 .button-primary:disabled, .button-secondary:disabled, .button-quiet:disabled { opacity: .55; cursor: not-allowed; }

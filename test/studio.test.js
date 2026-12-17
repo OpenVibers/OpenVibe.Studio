@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
+const h = require('openvibe-shared/browser-harness');
 const { createApp } = require('../server/app');
 
 const config = {
@@ -188,7 +189,22 @@ test('the bundles are served with the type and the cache rules the apps need', a
 
     const page = await fetch(s.base + '/apps/photo/index.html');
     assert.equal(page.headers.get('cache-control'), 'no-cache');
-    assert.match(await page.text(), /navigator\.storage[\s\S]*Promise\.resolve\(false\)/, 'the served editor index.gates persistent storage before the app boots');
+    const etag = page.headers.get('etag');
+    assert.match(etag, /-g[0-9a-f]{16}"$/, 'the transformed HTML has its own ETag version');
+    assert.match(await page.text(), /navigator\.storage[\s\S]*Promise\.resolve\(false\)/, 'the served editor index gates persistent storage before the app boots');
+    const cached = await fetch(s.base + '/apps/photo/index.html', { headers: { 'if-none-match': etag } });
+    assert.equal(cached.status, 304, 'the versioned ETag revalidates the transformed HTML');
+
+    if (!h.findChrome()) throw new Error('Chrome is required for the iframe persistence gate');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-gate-'));
+    const browser = await h.launch({ tmpDir: tmp });
+    try {
+        const bp = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        await bp.goto(s.base + '/apps/photo/index.html?host=parent');
+        const allowed = await bp.evaluate(`Promise.resolve(navigator.storage && navigator.storage.persist()).then((v) => v)`);
+        assert.strictEqual(allowed, false, 'the real transformed editor document cannot ask for persistent storage as a guest');
+        await bp.close();
+    } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 
     assert.equal((await fetch(s.base + '/apps/light/nothing-here')).status, 404);
     assert.equal((await fetch(s.base + '/apps/../package.json')).status, 404);

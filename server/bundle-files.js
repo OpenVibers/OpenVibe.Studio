@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const crypto = require('crypto');
 const { bundleHeaders, bundlePath } = require('./bundles');
 
 // The embedded photo editors ask for persistent storage as soon as they boot. The page's iframe policy is not
@@ -37,19 +38,20 @@ function createBundleFiles({ root }) {
         const headers = bundleHeaders(appId, rest);
         for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
         const etag = '"' + stat.size.toString(16) + '-' + Math.floor(stat.mtimeMs).toString(16) + '"';
-        res.setHeader('ETag', etag);
-        res.setHeader('Last-Modified', stat.mtime.toUTCString());
         const gated = GATED_APPS.has(appId) && /(^|\/)index\.html$/i.test(rest);
+        const body = gated ? Buffer.from(gateHtml(fs.readFileSync(file, 'utf8'))) : null;
+        const responseEtag = body ? etag.slice(0, -1) + '-g' + crypto.createHash('sha256').update(body).digest('hex').slice(0, 16) + '"' : etag;
+        res.setHeader('ETag', responseEtag);
+        res.setHeader('Last-Modified', stat.mtime.toUTCString());
         if (gated) {
-            const body = Buffer.from(gateHtml(fs.readFileSync(file, 'utf8')));
             res.setHeader('Content-Length', body.length);
-            if (req.headers['if-none-match'] === etag) { res.status(304).end(); return; }
+            if (req.headers['if-none-match'] === responseEtag) { res.status(304).end(); return; }
             if (req.method === 'HEAD') { res.status(200).end(); return; }
             res.status(200).end(body);
             return;
         }
         res.setHeader('Content-Length', stat.size);
-        if (req.headers['if-none-match'] === etag) {
+        if (req.headers['if-none-match'] === responseEtag) {
             res.status(304).end();
             return;
         }

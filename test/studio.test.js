@@ -188,6 +188,7 @@ test('the bundles are served with the type and the cache rules the apps need', a
 
     const page = await fetch(s.base + '/apps/photo/index.html');
     assert.equal(page.headers.get('cache-control'), 'no-cache');
+    assert.match(await page.text(), /navigator\.storage[\s\S]*Promise\.resolve\(false\)/, 'the served editor index.gates persistent storage before the app boots');
 
     assert.equal((await fetch(s.base + '/apps/light/nothing-here')).status, 404);
     assert.equal((await fetch(s.base + '/apps/../package.json')).status, 404);

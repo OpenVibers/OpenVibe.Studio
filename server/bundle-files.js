@@ -2,6 +2,18 @@
 const fs = require('fs');
 const { bundleHeaders, bundlePath } = require('./bundles');
 
+// The embedded photo editors ask for persistent storage as soon as they boot. The page's iframe policy is not
+// enough in every browser, so the served index.html installs a no-op before the app can ask: a guest keeps the
+// library in ordinary site storage, and no permission prompt appears before they open a file (#2452).
+const PERSIST_GATE = `<script>(function(){try{var s=navigator.storage;if(s&&typeof s.persist==='function'){Object.defineProperty(s,'persist',{configurable:true,value:function(){return Promise.resolve(false);}});}}catch(e){}})();</script>`;
+const GATED_APPS = new Set(['light', 'photo']);
+const gateHtml = (html) => {
+    if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + PERSIST_GATE);
+    if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + PERSIST_GATE);
+    if (/<!doctype[^>]*>/i.test(html)) return html.replace(/<!doctype[^>]*>/i, (m) => m + PERSIST_GATE);
+    return PERSIST_GATE + html;
+};
+
 /**
  * The app bundles are static files with rules of their own: the WebAssembly module needs the
  * application/wasm type, hashed parts may be cached forever and the loader may not be. The
@@ -27,6 +39,15 @@ function createBundleFiles({ root }) {
         const etag = '"' + stat.size.toString(16) + '-' + Math.floor(stat.mtimeMs).toString(16) + '"';
         res.setHeader('ETag', etag);
         res.setHeader('Last-Modified', stat.mtime.toUTCString());
+        const gated = GATED_APPS.has(appId) && /(^|\/)index\.html$/i.test(rest);
+        if (gated) {
+            const body = Buffer.from(gateHtml(fs.readFileSync(file, 'utf8')));
+            res.setHeader('Content-Length', body.length);
+            if (req.headers['if-none-match'] === etag) { res.status(304).end(); return; }
+            if (req.method === 'HEAD') { res.status(200).end(); return; }
+            res.status(200).end(body);
+            return;
+        }
         res.setHeader('Content-Length', stat.size);
         if (req.headers['if-none-match'] === etag) {
             res.status(304).end();

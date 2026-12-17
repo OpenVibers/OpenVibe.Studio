@@ -243,20 +243,3 @@
 
     say(appId + ' is ready.');
 })();
-
-(function () {
-    const frame = document.querySelector('.app-frame-wrap iframe.app-frame');
-    if (!frame) return;
-    const wrap = frame.parentElement;
-    const set = (on) => wrap.classList.toggle('is-focus', on);
-    const attach = () => {
-        try {
-            const doc = frame.contentDocument;
-            if (!doc) return;
-            doc.addEventListener('focusin', () => set(true));
-            doc.addEventListener('focusout', () => set(false));
-        } catch { /* cross-origin frame */ }
-    };
-    frame.addEventListener('load', attach);
-    if (frame.contentDocument && frame.contentDocument.readyState === 'complete') attach();
-})();

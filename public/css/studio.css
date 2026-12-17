@@ -79,4 +79,4 @@ html { background: var(--paper); color: var(--ink); }
 @media (max-width: 640px) { .studio-page { padding-top: 8px; } }
 
 /* Task 86 (12-16): the embedded editor frame shows keyboard focus when Tab enters it (#1728, #2280). */
-.app-frame-wrap.is-focus { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.app-frame-wrap:focus-within { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

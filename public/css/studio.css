@@ -82,3 +82,5 @@ html { background: var(--paper); color: var(--ink); }
 .app-more { width: 100%; }
 .app-more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--muted); font-weight: 600; }
 .app-more .app-commands { margin-top: 8px; }
+/* Task 86 (12-16): the embedded editor frame shows keyboard focus when Tab enters it (#1728, #2280). */
+.app-frame-wrap:focus-within { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

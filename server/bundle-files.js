@@ -44,6 +44,8 @@ function createBundleFiles({ root }) {
         res.setHeader('ETag', responseEtag);
         res.setHeader('Last-Modified', stat.mtime.toUTCString());
         if (gated) {
+            const csp = res.getHeader('Content-Security-Policy');
+            if (csp) res.setHeader('Content-Security-Policy', String(csp).replace(/frame-ancestors 'none'/g, "frame-ancestors 'self'"));
             res.setHeader('Content-Length', body.length);
             if (req.headers['if-none-match'] === responseEtag) { res.status(304).end(); return; }
             if (req.method === 'HEAD') { res.status(200).end(); return; }

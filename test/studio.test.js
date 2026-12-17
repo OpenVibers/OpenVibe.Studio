@@ -89,7 +89,7 @@ function bundleFixture() {
     fs.mkdirSync(path.join(root, 'photo', 'app'), { recursive: true });
     fs.writeFileSync(path.join(root, 'light', 'index.html'), '<!doctype html><title>LightCraft</title>');
     fs.writeFileSync(path.join(root, 'light', 'lightcraft_web_bg.wasm'), Buffer.from([0, 97, 115, 109]));
-    fs.writeFileSync(path.join(root, 'photo', 'index.html'), '<!doctype html><title>PhotoCraft</title>');
+    fs.writeFileSync(path.join(root, 'photo', 'index.html'), '<!doctype html><title>PhotoCraft</title><input id="open" type="file">');
     fs.writeFileSync(path.join(root, 'photo', 'app', 'parts.txt'), 'photocraft-parts 1\n');
     fs.writeFileSync(path.join(root, 'photo', 'app', 'photocraft-web.js'), 'export {};\n');
     fs.writeFileSync(path.join(root, 'photo', 'app', 'photocraft-web-abcdef12.part-0'), 'part');
@@ -200,9 +200,33 @@ test('the bundles are served with the type and the cache rules the apps need', a
     const browser = await h.launch({ tmpDir: tmp });
     try {
         const bp = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
-        await bp.goto(s.base + '/apps/photo/index.html?host=parent');
-        const allowed = await bp.evaluate(`Promise.resolve(navigator.storage && navigator.storage.persist()).then((v) => v)`);
-        assert.strictEqual(allowed, false, 'the real transformed editor document cannot ask for persistent storage as a guest');
+        await bp.goto(s.base + '/photo');
+        const iframe = await bp.evaluate(`new Promise((resolve, reject) => {
+            const started = Date.now();
+            const wait = () => {
+                const f = document.querySelector('iframe.app-frame');
+                if (f && f.contentWindow && f.contentDocument && f.contentDocument.readyState === 'complete') {
+                    const input = f.contentDocument.querySelector('input[type=file]');
+                    if (input) {
+                        const dt = new f.contentWindow.DataTransfer();
+                        dt.items.add(new f.contentWindow.File(['photo'], 'photo.jpg', { type: 'image/jpeg' }));
+                        Object.defineProperty(input, 'files', { configurable: true, value: dt.files });
+                        input.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+                    }
+                    return Promise.resolve(f.contentWindow.navigator.storage && f.contentWindow.navigator.storage.persist()).then((allowed) => resolve(JSON.stringify({ allowed, fileInput: Boolean(input), files: input ? input.files.length : 0, src: f.src })), reject);
+                }
+                if (Date.now() - started > 15000) return reject(new Error('the editor iframe did not load'));
+                setTimeout(wait, 25);
+            };
+            wait();
+        })`);
+        const frame = JSON.parse(iframe);
+        assert.strictEqual(frame.allowed, false, 'the real transformed editor iframe cannot ask for persistent storage as a guest');
+        assert.ok(frame.fileInput, 'the editor file chooser is present after the gate');
+        assert.strictEqual(frame.files, 1, 'a file can be opened in the editor after the gate');
+        const childHeaders = await fetch(s.base + '/apps/photo/index.html');
+        assert.match(childHeaders.headers.get('content-security-policy') || '', /frame-ancestors 'self'/);
+        assert.doesNotMatch(childHeaders.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
         await bp.close();
     } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 

@@ -135,6 +135,7 @@ test('the app pages wrap the app in the layer, with the sign-in state', async (t
     assert.match(guestHtml, /Save to OpenVibe/);
     assert.match(guestHtml, /data-studio-app="light"/);
     assert.match(guestHtml, /data-studio-driver="lightcraft"/);
+    assert.match(guestHtml, /allow="[^"]*persistent-storage 'none'/, 'the embedded app cannot ask for persistent storage before the visitor opens a file (#2452)');
     assert.match(guestHtml, /data-studio-signed-in="false"/);
     assert.match(guestHtml, /apps\/light\/index\.html\?host=parent/);
 

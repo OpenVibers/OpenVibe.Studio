@@ -98,7 +98,7 @@ function createPages({ config, sso, pics, video }) {
             '<pre class="app-output" data-role="output" hidden></pre>';
         const frame = installed
             ? '<div class="app-frame-wrap"><iframe class="app-frame" src="' + esc(src) + '" title="' + esc(adapter.title) +
-              '" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe></div>'
+              '" allow="fullscreen; clipboard-read; clipboard-write; persistent-storage \'none\'" allowfullscreen></iframe></div>'
             : '<p class="app-missing">The ' + esc(adapter.title) + ' bundle is not installed on this server yet. ' +
               'The deploy fetches it from the build artifacts by tag and checksum; a bundle is never kept in git.</p>';
         const scripts = `<script src="${jsUrl('drivers.js')}"></script><script src="${jsUrl('studio.js')}"></script>`;

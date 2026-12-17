@@ -86,7 +86,7 @@ function createPages({ config, sso, pics, video }) {
             '</div><div class="app-actions">' +
             '<button class="button-secondary" type="button" data-action="open">Open from OpenVibe</button>' +
             (adapter.capabilities.save ? '<button class="button-secondary" type="button" data-action="save">Save to OpenVibe</button>' : '') +
-            (commands ? '<span class="app-commands">' + commands + '</span>' : '') +
+            (commands ? '<details class="app-more"><summary>More actions</summary><span class="app-commands">' + commands + '</span></details>' : '') +
             '</div>' +
             '<p class="app-status" data-role="status" aria-live="polite"></p>' +
             (saveNote ? '<p class="app-export">' + esc(saveNote) + '</p>' : '') +

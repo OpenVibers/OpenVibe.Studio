@@ -8,6 +8,14 @@ const { bundleHeaders, bundlePath } = require('./bundles');
 // library in ordinary site storage, and no permission prompt appears before they open a file (#2452).
 const PERSIST_GATE = `<script>(function(){try{var s=navigator.storage;if(s&&typeof s.persist==='function'){Object.defineProperty(s,'persist',{configurable:true,value:function(){return Promise.resolve(false);}});}}catch(e){}})();</script>`;
 const GATED_APPS = new Set(['light', 'photo']);
+// The bundle route is the one place a Studio app document is framed, by Studio's same-origin editor page.
+const allowSameOriginFraming = (res) => {
+    const current = res.getHeader('Content-Security-Policy');
+    const text = Array.isArray(current) ? current.join('; ') : String(current || '');
+    res.setHeader('Content-Security-Policy', text
+        ? text.replace(/frame-ancestors[^;]*/i, "frame-ancestors 'self'")
+        : "frame-ancestors 'self'");
+};
 const gateHtml = (html) => {
     if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + PERSIST_GATE);
     if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + PERSIST_GATE);
@@ -37,6 +45,7 @@ function createBundleFiles({ root }) {
         if (!stat.isFile()) return next();
         const headers = bundleHeaders(appId, rest);
         for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+        allowSameOriginFraming(res);
         const etag = '"' + stat.size.toString(16) + '-' + Math.floor(stat.mtimeMs).toString(16) + '"';
         const gated = GATED_APPS.has(appId) && /(^|\/)index\.html$/i.test(rest);
         const body = gated ? Buffer.from(gateHtml(fs.readFileSync(file, 'utf8'))) : null;
@@ -44,8 +53,6 @@ function createBundleFiles({ root }) {
         res.setHeader('ETag', responseEtag);
         res.setHeader('Last-Modified', stat.mtime.toUTCString());
         if (gated) {
-            const csp = res.getHeader('Content-Security-Policy');
-            if (csp) res.setHeader('Content-Security-Policy', String(csp).replace(/frame-ancestors 'none'/g, "frame-ancestors 'self'"));
             res.setHeader('Content-Length', body.length);
             if (req.headers['if-none-match'] === responseEtag) { res.status(304).end(); return; }
             if (req.method === 'HEAD') { res.status(200).end(); return; }

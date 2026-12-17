@@ -220,7 +220,11 @@ test('the bundles are served with the type and the cache rules the apps need', a
             };
             wait();
         })`);
+        const top = JSON.parse(await bp.evaluate(`JSON.stringify({ path: location.pathname, frames: document.querySelectorAll('iframe.app-frame').length })`));
+        assert.strictEqual(top.path, '/photo', 'the test is on the Studio editor page');
+        assert.strictEqual(top.frames, 1, 'the editor is loaded inside the Studio iframe');
         const frame = JSON.parse(iframe);
+        assert.match(frame.src, /\/apps\/photo\/index\.html(?:\?.*)?$/, 'the iframe uses the bundle document');
         assert.strictEqual(frame.allowed, false, 'the real transformed editor iframe cannot ask for persistent storage as a guest');
         assert.ok(frame.fileInput, 'the editor file chooser is present after the gate');
         assert.strictEqual(frame.files, 1, 'a file can be opened in the editor after the gate');

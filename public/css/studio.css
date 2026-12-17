@@ -86,3 +86,5 @@ html { background: var(--paper); color: var(--ink); }
    Draw the ring on the iframe itself too (inside the rounded wrapper) so it is visible even when focus-within is not matched. */
 .app-frame-wrap:focus-within { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .app-frame:focus { outline: 2px solid var(--accent, #3b82f6); outline-offset: -3px; }
+
+.app-frame-wrap.is-frame-focused { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

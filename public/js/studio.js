@@ -243,3 +243,17 @@
 
     say(appId + ' is ready.');
 })();
+
+/* Task 179: a cross-origin editor iframe takes focus inside its own document, where :focus-within is not reliable. The parent still sees its own blur and the iframe as activeElement, so mark the wrapper there. */
+(function () {
+  document.querySelectorAll('.app-frame-wrap').forEach(function (wrap) {
+    var frame = wrap.querySelector('iframe.app-frame');
+    if (!frame) return;
+    function sync() { wrap.classList.toggle('is-frame-focused', document.activeElement === frame); }
+    frame.addEventListener('focus', function () { setTimeout(sync, 0); });
+    frame.addEventListener('blur', function () { setTimeout(sync, 0); });
+    window.addEventListener('blur', function () { setTimeout(sync, 0); });
+    window.addEventListener('focus', sync);
+    sync();
+  });
+})();

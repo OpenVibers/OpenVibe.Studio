@@ -82,5 +82,7 @@ html { background: var(--paper); color: var(--ink); }
 .app-more { width: 100%; }
 .app-more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--muted); font-weight: 600; }
 .app-more .app-commands { margin-top: 8px; }
-/* Task 86 (12-16): the embedded editor frame shows keyboard focus when Tab enters it (#1728, #2280). */
+/* Task 86/160 (12-16/17): the embedded editor frame shows keyboard focus when Tab enters it (#1728, #2280, #2322).
+   Draw the ring on the iframe itself too (inside the rounded wrapper) so it is visible even when focus-within is not matched. */
 .app-frame-wrap:focus-within { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.app-frame:focus { outline: 2px solid var(--accent, #3b82f6); outline-offset: -3px; }

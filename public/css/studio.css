@@ -77,3 +77,6 @@ html { background: var(--paper); color: var(--ink); }
 /* Intros are never clamped on a phone: they wrap (design rule never-hide-content; UI notes 274 and 153, 12-09). */
 /* Design rule 201 (the owner, 11-14): a page starts within 12 px of the bar, 8 px on a phone. */
 @media (max-width: 640px) { .studio-page { padding-top: 8px; } }
+
+/* Task 86 (12-16): the embedded editor frame shows keyboard focus when Tab enters it (#1728, #2280). */
+.app-frame-wrap.is-focus { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

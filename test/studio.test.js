@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
+const h = require('openvibe-shared/browser-harness');
 const { createApp } = require('../server/app');
 
 const config = {
@@ -88,7 +89,7 @@ function bundleFixture() {
     fs.mkdirSync(path.join(root, 'photo', 'app'), { recursive: true });
     fs.writeFileSync(path.join(root, 'light', 'index.html'), '<!doctype html><title>LightCraft</title>');
     fs.writeFileSync(path.join(root, 'light', 'lightcraft_web_bg.wasm'), Buffer.from([0, 97, 115, 109]));
-    fs.writeFileSync(path.join(root, 'photo', 'index.html'), '<!doctype html><title>PhotoCraft</title>');
+    fs.writeFileSync(path.join(root, 'photo', 'index.html'), '<!doctype html><title>PhotoCraft</title><input id="open" type="file"><script>document.getElementById("open").addEventListener("change", async function () { const f = this.files && this.files[0]; if (!f) return; window.__fileBytes = Array.from(new Uint8Array(await f.arrayBuffer())); });</script>');
     fs.writeFileSync(path.join(root, 'photo', 'app', 'parts.txt'), 'photocraft-parts 1\n');
     fs.writeFileSync(path.join(root, 'photo', 'app', 'photocraft-web.js'), 'export {};\n');
     fs.writeFileSync(path.join(root, 'photo', 'app', 'photocraft-web-abcdef12.part-0'), 'part');
@@ -135,6 +136,7 @@ test('the app pages wrap the app in the layer, with the sign-in state', async (t
     assert.match(guestHtml, /Save to OpenVibe/);
     assert.match(guestHtml, /data-studio-app="light"/);
     assert.match(guestHtml, /data-studio-driver="lightcraft"/);
+    assert.match(guestHtml, /allow="[^"]*persistent-storage 'none'/, 'the embedded app cannot ask for persistent storage before the visitor opens a file (#2452)');
     assert.match(guestHtml, /data-studio-signed-in="false"/);
     assert.match(guestHtml, /apps\/light\/index\.html\?host=parent/);
 
@@ -187,6 +189,59 @@ test('the bundles are served with the type and the cache rules the apps need', a
 
     const page = await fetch(s.base + '/apps/photo/index.html');
     assert.equal(page.headers.get('cache-control'), 'no-cache');
+    const etag = page.headers.get('etag');
+    assert.match(etag, /-g[0-9a-f]{16}"$/, 'the transformed HTML has its own ETag version');
+    assert.match(await page.text(), /navigator\.storage[\s\S]*Promise\.resolve\(false\)/, 'the served editor index gates persistent storage before the app boots');
+    const cached = await fetch(s.base + '/apps/photo/index.html', { headers: { 'if-none-match': etag } });
+    assert.equal(cached.status, 304, 'the versioned ETag revalidates the transformed HTML');
+
+    if (!h.findChrome()) throw new Error('Chrome is required for the iframe persistence gate');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-gate-'));
+    const browser = await h.launch({ tmpDir: tmp });
+    try {
+        const bp = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        await bp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__nativePersistCalls = 0; window.__nativePersistSpy = false; try { const native = window.StorageManager && StorageManager.prototype.persist; if (native) { Object.defineProperty(StorageManager.prototype, 'persist', { configurable: true, value: function () { window.__nativePersistCalls += 1; return native.apply(this, arguments); } }); window.__nativePersistSpy = true; } } catch (e) { window.__nativePersistInstallError = String(e); }` });
+        await bp.goto(s.base + '/photo');
+        const iframe = await bp.evaluate(`new Promise((resolve, reject) => {
+            const started = Date.now();
+            const wait = () => {
+                const f = document.querySelector('iframe.app-frame');
+                if (f && f.contentWindow && f.contentDocument && f.contentDocument.readyState === 'complete') {
+                    const input = f.contentDocument.querySelector('input[type=file]');
+                    if (input) {
+                        const dt = new f.contentWindow.DataTransfer();
+                        dt.items.add(new f.contentWindow.File(['photo'], 'photo.jpg', { type: 'image/jpeg' }));
+                        Object.defineProperty(input, 'files', { configurable: true, value: dt.files });
+                        input.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+                    }
+                    const files = () => {
+                        if (f.contentWindow.__fileBytes) return Promise.resolve(f.contentWindow.__fileBytes);
+                        if (Date.now() - started > 15000) return Promise.reject(new Error('the iframe file handler did not read the fixture'));
+                        return new Promise((r) => setTimeout(r, 25)).then(files);
+                    };
+                    return Promise.all([Promise.resolve(f.contentWindow.navigator.storage && f.contentWindow.navigator.storage.persist()), files()]).then(([allowed, bytes]) => resolve(JSON.stringify({ allowed, bytes, nativeSpy: f.contentWindow.__nativePersistSpy, nativeCalls: f.contentWindow.__nativePersistCalls, fileInput: Boolean(input), files: input ? input.files.length : 0, src: f.src })), reject);
+                }
+                if (Date.now() - started > 15000) return reject(new Error('the editor iframe did not load'));
+                setTimeout(wait, 25);
+            };
+            wait();
+        })`);
+        const top = JSON.parse(await bp.evaluate(`JSON.stringify({ path: location.pathname, frames: document.querySelectorAll('iframe.app-frame').length })`));
+        assert.strictEqual(top.path, '/photo', 'the test is on the Studio editor page');
+        assert.strictEqual(top.frames, 1, 'the editor is loaded inside the Studio iframe');
+        const frame = JSON.parse(iframe);
+        assert.match(frame.src, /\/apps\/photo\/index\.html(?:\?.*)?$/, 'the iframe uses the bundle document');
+        assert.strictEqual(frame.allowed, false, 'the real transformed editor iframe cannot ask for persistent storage as a guest');
+        assert.strictEqual(frame.nativeSpy, true, 'the pre-document native persist spy is installed in the iframe');
+        assert.strictEqual(frame.nativeCalls, 0, 'native StorageManager.persist() is never called');
+        assert.ok(frame.fileInput, 'the editor file chooser is present after the gate');
+        assert.strictEqual(frame.files, 1, 'a file can be opened in the editor after the gate');
+        assert.deepStrictEqual(frame.bytes, [112, 104, 111, 116, 111], 'the iframe file handler reads the fixture bytes');
+        const childHeaders = await fetch(s.base + '/apps/photo/index.html');
+        assert.match(childHeaders.headers.get('content-security-policy') || '', /frame-ancestors 'self'/);
+        assert.doesNotMatch(childHeaders.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+        await bp.close();
+    } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 
     assert.equal((await fetch(s.base + '/apps/light/nothing-here')).status, 404);
     assert.equal((await fetch(s.base + '/apps/../package.json')).status, 404);

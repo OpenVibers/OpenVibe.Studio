@@ -36,7 +36,7 @@ function createPages({ config, sso, pics, video }) {
 
     r.get('/image-tools', (req, res) => {
         const picture = /^[2-9a-km-zA-HJ-NP-Z]{8}$/.test(String(req.query.picture || '')) ? String(req.query.picture) : '';
-        send(res, { title: 'Image tools', viewer: viewerOf(req), config, path: '/image-tools', body:
+        send(res, { title: 'Image tools', description: 'Edit a picture with AI on OpenVibe Pics: upscale, remove the background or restyle, as an unlisted copy; the original stays unchanged.', viewer: viewerOf(req), config, path: '/image-tools', body:
             '<h1>Edit a picture with AI</h1><p>Make an edited copy on Pics. The original stays unchanged and the new picture starts unlisted, like every upload.</p>' +
             '<form id="image-tools"><label>Picture slug <input name="picture" required value="' + esc(picture) + '"></label>' +
             '<label>Operation <select name="operation"><option value="upscale">Upscale</option><option value="remove-background">Remove background</option><option value="restyle">Restyle</option></select></label>' +
@@ -234,7 +234,7 @@ function createPages({ config, sso, pics, video }) {
             return;
         }
         const viewer = viewerOf(req);
-        send(res, { title: adapter.title + ' in Studio', body: appPage(adapter, viewer), viewer: viewer, config: config, path: '/' + adapter.id });
+        send(res, { title: adapter.title + ' in Studio', description: adapter.id === 'photo' ? 'PhotoCraft in Studio: layers and masks, curves and adjustments, and PSD files — edit photos in your browser.' : 'LightCraft in Studio: develop RAW files with presets, and keep your photo library in your browser.', body: appPage(adapter, viewer), viewer: viewer, config: config, path: '/' + adapter.id });
     });
 
     r.get('/attribution', (req, res) => {
@@ -247,7 +247,7 @@ function createPages({ config, sso, pics, video }) {
             '<ul class="limit-list">' + rows + '</ul>' +
             '<p class="fine-print">OpenVibe.Studio is MIT licensed. The apps are the work of their own authors and are used under their own terms; ' +
             'OpenVibe.Studio hosts a build of them and is not otherwise connected to the upstream projects.</p>';
-        send(res, { title: 'Attribution', body: body, viewer: viewerOf(req), config: config, path: '/attribution' });
+        send(res, { title: 'Attribution', description: 'Attribution: the open-source projects Studio hosts, their licences, upstream repositories and the licence files kept with each build.', body: body, viewer: viewerOf(req), config: config, path: '/attribution' });
     });
 
     // Anything else (12-09, the error-page walk, UI note #354: Express's bare "Cannot GET /…", no bar, no footer, a

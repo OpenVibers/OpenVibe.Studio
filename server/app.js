@@ -15,7 +15,7 @@ const agentDescriptor = require('./agent-descriptor');
 const configLib = require('./config');
 
 const SITE_NAME = 'OpenVibe.Studio';
-const SUMMARY = 'Photo and Light: two open-source creative apps (PhotoCraft, LightCraft) built from pinned release tags and served inside an OpenVibe account.';
+const SUMMARY = require('./layout').DESCRIPTION;
 const appText = (id) => {
     const app = APPS.find((one) => one.id === id);
     return app ? `${app.tagline} ${app.what}` : '';

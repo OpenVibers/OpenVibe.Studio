@@ -84,6 +84,23 @@ const check = async (name, fn) => {
                 assert.ok(desc.length <= 160, `${path} description too long (${desc.length})`);
             });
         }
+        await check('JSON-LD keeps one stable WebSite description; each WebPage carries its own by canonical URL', async () => {
+            const parseLd = (html) => [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+            for (const path of ['/', '/photo', '/light', '/image-tools', '/attribution']) {
+                const r = await get(server, path);
+                assert.strictEqual(r.status, 200, `${path} answers`);
+                const blocks = parseLd(r.body);
+                const site = blocks.find((b) => b['@type'] === 'WebSite');
+                const pageNode = blocks.find((b) => b['@type'] === 'WebPage');
+                assert.ok(site && pageNode, `${path}: WebSite and WebPage nodes present`);
+                assert.strictEqual(site['@id'], 'http://studio.test#site', `${path}: WebSite id`);
+                assert.strictEqual(site.description, HOME_DESC, `${path}: WebSite description is the stable home summary`);
+                assert.strictEqual(pageNode['@id'], `http://studio.test${path}#page`, `${path}: WebPage id`);
+                assert.strictEqual(pageNode.url, `http://studio.test${path}`, `${path}: WebPage url is the canonical`);
+                assert.strictEqual(pageNode.description, metaOf(r.body, 'description'), `${path}: WebPage description matches the meta description`);
+                assert.strictEqual(pageNode.isPartOf['@id'], site['@id'], `${path}: WebPage is part of the WebSite`);
+            }
+        });
         await check('served llms.txt and llms-full.txt carry the shared home summary', async () => {
             const llms = await get(server, '/llms.txt');
             assert.strictEqual(llms.status, 200);

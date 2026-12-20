@@ -91,5 +91,5 @@
     "the sign-in gating of Save, the files listing and the page rendering (test/studio.test.js)",
     "the OpenVibe.Download client (test/media.test.js)"
   ],
-  "updated": "2026-12-19"
+  "updated": "2026-12-20"
 }

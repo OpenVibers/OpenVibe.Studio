@@ -16,7 +16,7 @@ function page({ title, body, viewer, config, path = '/', robots = 'index, follow
     const footer = { service: 'studio', variant: 'full', brandName: 'OpenVibe.Studio' };
     // Suffix-fit: the brand joins the title only when the whole fits 60.
     const fullTitle = `${title} · OpenVibe.Studio`;
-    return shell.page({ name: 'OpenVibe.Studio', lang: 'en', title: fullTitle.length <= 60 ? fullTitle : String(title), titleSuffix: '', siteName: 'OpenVibe.Studio', description, canonical: `${config.baseUrl}${path}`, robots, jsonLd: [seo.jsonLd.website({ name: 'OpenVibe.Studio', url: config.baseUrl, description: DESCRIPTION }), seo.jsonLd.webPage({ name: String(title), url: `${config.baseUrl}${path}`, description, siteUrl: config.baseUrl })], home: '/', navLinks: NAV, navbar: nav, footer,
+    return shell.page({ name: 'OpenVibe.Studio', lang: 'en', title: fullTitle.length <= 60 ? fullTitle : String(title), titleSuffix: '', siteName: 'OpenVibe.Studio', description, canonical: `${config.baseUrl}${path}`, robots, jsonLd: [seo.jsonLd.website({ name: 'OpenVibe.Studio', url: `${config.baseUrl}/`, description: DESCRIPTION }), seo.jsonLd.webPage({ name: String(title), url: `${config.baseUrl}${path}`, description, siteUrl: `${config.baseUrl}/` })], home: '/', navLinks: NAV, navbar: nav, footer,
         head: `<link rel="stylesheet" href="${serve.url('kit.css')}"><link rel="stylesheet" href="/css/studio.css"><meta name="referrer" content="strict-origin-when-cross-origin">`,
         body: `<div id="navbar-mount"></div><main id="main" class="studio-page">${body}</main>` });
 }

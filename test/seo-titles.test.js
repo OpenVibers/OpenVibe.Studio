@@ -93,7 +93,7 @@ const check = async (name, fn) => {
                 const site = blocks.find((b) => b['@type'] === 'WebSite');
                 const pageNode = blocks.find((b) => b['@type'] === 'WebPage');
                 assert.ok(site && pageNode, `${path}: WebSite and WebPage nodes present`);
-                assert.strictEqual(site['@id'], 'http://studio.test#site', `${path}: WebSite id`);
+                assert.strictEqual(site['@id'], 'http://studio.test/#site', `${path}: WebSite id`);
                 assert.strictEqual(site.description, HOME_DESC, `${path}: WebSite description is the stable home summary`);
                 assert.strictEqual(pageNode['@id'], `http://studio.test${path}#page`, `${path}: WebPage id`);
                 assert.strictEqual(pageNode.url, `http://studio.test${path}`, `${path}: WebPage url is the canonical`);

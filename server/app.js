@@ -77,7 +77,13 @@ function createApp(opts = {}) {
     app.get('/api/health', (_req, res) => res.json({
         status: 'ok', service: 'openvibe-studio', version: require('../package.json').version, drill_port: config.drillPort,
     }));
-    app.get('/robots.txt', (_req, res) => res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(seo.robotsTxt({ sitemaps: ['https://openvibe.studio/sitemap.xml'], disallow: ['/api/'] })));
+    app.get('/robots.txt', (_req, res) => res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send([
+        '# Hello, agents and crawlers. Every public page has a Markdown twin: /index.md or /<path>.md, or ask with Accept: text/markdown.',
+        '# Site map and command line recipes: https://openvibe.studio/llms.txt · all pages as text: https://openvibe.studio/llms-full.txt',
+        '# MCP servers: https://openvibe.studio/.well-known/mcp.json · every OpenVibe site and tool: https://openvibe.network/agents',
+        '',
+        seo.robotsTxt({ sitemaps: ['https://openvibe.studio/sitemap.xml'], disallow: ['/api/'] }),
+    ].join('\n')));
     app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(
         '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
         '<url><loc>https://openvibe.studio/</loc></url><url><loc>https://openvibe.studio/photo</loc></url>' +

@@ -26,13 +26,13 @@ const { createApp } = require('../server/app');
         const robots = (await get('/robots.txt')).text;
         for (const line of ['User-agent: GPTBot', 'Disallow: /auth/', 'Disallow: /api/', 'Sitemap: https://openvibe.studio/sitemap.xml']) assert.ok(robots.includes(line), line);
         for (const line of [
-            '# Hello, agents and crawlers.',
-            'Every public page has a Markdown twin: /index.md or /<path>.md',
-            'https://openvibe.studio/llms.txt',
-            'https://openvibe.studio/llms-full.txt',
-            'https://openvibe.studio/.well-known/mcp.json',
-            'https://openvibe.network/agents',
+            '# The indexed-page collection (sitemap): https://openvibe.studio/sitemap.xml',
+            '# Hello, crawlers and AI agents: every one of you is welcome on every OpenVibe site.',
+            '# Start at /llms.txt. Every page has a Markdown version: add .md to its address, or send Accept: text/markdown.',
+            '# To act for a person (follow, post, clip, search): /.well-known/mcp.json and the network MCP server https://openvibe.services/mcp',
+            '# The whole network, every site: https://openvibe.network/llms.txt',
         ]) assert.ok(robots.includes(line), `robots greeting: ${line}`);
+        assert.equal((robots.match(/# Hello,/g) || []).length, 1, 'reuses Shared default greeting once');
         assert.ok(!/^Disallow: \/$/m.test(robots));
         assert.ok((await get('/.well-known/agent.json')).text.includes('OpenVibe.Studio'));
         const llms = await get('/llms.txt');

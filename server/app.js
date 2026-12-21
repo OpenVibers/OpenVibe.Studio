@@ -84,7 +84,12 @@ function createApp(opts = {}) {
         '<url><loc>https://openvibe.studio/light</loc></url><url><loc>https://openvibe.studio/attribution</loc></url></urlset>'));
     { const legal = require('openvibe-shared/legal'); app.get(legal.PATHS, legal.handler({ id: 'studio', service: 'studio', host: 'openvibe.studio', name: 'OpenVibe.Studio', profile: 'hosting' })); }
     app.get('/llms.txt', (_req, res) => res.type('text/plain').send(
-        '# OpenVibe.Studio\n\n' + SUMMARY + '\n\n- [Home](/)\n- [Photo](/photo)\n- [Light](/light)\n- [Attribution](/attribution)\n- [API docs](/openapi.json)\n- [Full text for language models](/llms-full.txt)\n- [Agent descriptor](/.well-known/agent.json)\n'));
+        '# OpenVibe.Studio\n\n' + SUMMARY + '\n\n- [Home](/)\n- [Photo](/photo)\n- [Light](/light)\n- [Attribution](/attribution)\n- [API docs](/openapi.json)\n- [Full text for language models](/llms-full.txt)\n- [Agent descriptor](/.well-known/agent.json)\n'
+        + '\n## Command line\n\nPublic Studio JSON and Markdown with curl and jq:\n\n```sh\n'
+        + 'curl -fsS "https://openvibe.studio/openapi.json" | jq \'.paths | keys | length\'\n'
+        + 'curl -fsS "https://openvibe.studio/api/v1/studio/apps" | jq \'.apps | length\'\n'
+        + 'curl -fsS "https://openvibe.studio/llms-full.txt" | head -20\n'
+        + '```\n'));
     // The same pages with their text, for a model that wants the site in one read (llms-full.txt, llmstxt.org).
     app.get('/llms-full.txt', (_req, res) => res.type('text/plain').send(seo.llmsFull({
         site: SITE_NAME, summary: SUMMARY, base: 'https://openvibe.studio',

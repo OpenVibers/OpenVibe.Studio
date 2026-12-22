@@ -96,12 +96,20 @@ function createPages({ config, sso, pics, video }) {
         const files = '<div class="app-files" data-role="files" hidden><h2>Your OpenVibe files</h2>' +
             '<ul data-role="file-list"></ul><p data-role="files-note" class="fine-print"></p></div>' +
             '<pre class="app-output" data-role="output" hidden></pre>';
+        // An app whose toolbar needs a minimum width is laid out at it in a narrower frame, scaled down no further than its
+        // controls stay usable, with a slider to move it sideways when it is still wider than the frame (#933, #2453).
+        const minWidth = Number(adapter.frameMinWidth) || 0;
+        const panId = 'app-pan-' + adapter.id;
         const frame = installed
-            ? '<div class="app-frame-wrap"><iframe class="app-frame" src="' + esc(src) + '" title="' + esc(adapter.title) +
+            ? (minWidth ? '<div class="app-pan" data-role="fit-pan" hidden><label for="' + esc(panId) + '">' + esc(adapter.title) +
+                  ' is wider than this screen. Slide to move it sideways.</label><input type="range" id="' + esc(panId) +
+                  '" min="0" max="100" step="1" value="50" autocomplete="off"></div>' : '') +
+              '<div class="app-frame-wrap"' + (minWidth ? ' data-frame-min-width="' + minWidth + '"' : '') + '><iframe class="app-frame" src="' + esc(src) + '" title="' + esc(adapter.title) +
               '" allow="fullscreen; clipboard-read; clipboard-write; persistent-storage \'none\'" allowfullscreen></iframe></div>'
             : '<p class="app-missing">The ' + esc(adapter.title) + ' bundle is not installed on this server yet. ' +
               'The deploy fetches it from the build artifacts by tag and checksum; a bundle is never kept in git.</p>';
-        const scripts = `<script src="${jsUrl('drivers.js')}"></script><script src="${jsUrl('studio.js')}"></script>`;
+        const scripts = `<script src="${jsUrl('drivers.js')}"></script><script src="${jsUrl('studio.js')}"></script>` +
+            (minWidth && installed ? `<script src="${jsUrl('frame-fit.js')}"></script>` : '');
         const openAttrs = open && open.source
             ? ' data-studio-open-source="' + esc(open.source) + '" data-studio-open-id="' + esc(open.id || '') +
               '" data-studio-open-name="' + esc(open.name || '') + '"'

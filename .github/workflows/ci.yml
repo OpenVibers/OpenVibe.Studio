@@ -18,6 +18,16 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: syntax
         run: find server test scripts public/js -name '*.js' -print0 | xargs -0 -n1 node --check
+      # The real-toolbar test (test/light-frame-fit.test.js) runs the released LightCraft bundle; with it fetched the
+      # test may not skip. A pin to tags whose bundles are not released yet (they are, from main) leaves it skipped.
+      - name: fetch the released app bundles
+        run: |
+          if STUDIO_BUNDLE_ROOT="$RUNNER_TEMP/studio-apps/apps" scripts/fetch-bundles.sh; then
+            echo "STUDIO_TEST_BUNDLE_ROOT=$RUNNER_TEMP/studio-apps/apps" >> "$GITHUB_ENV"
+            echo "STUDIO_TEST_REQUIRE_BUNDLE=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no released bundle for the pinned tags yet: the real-toolbar test is skipped"
+          fi
       - run: npm test
   security:
     uses: OpenVibers/OpenVibe.Shared/.github/workflows/security.yml@0584043496d2b737dc667380b1bf2f700aaafcda

@@ -22,7 +22,8 @@ const adapter = {
     driver: 'lightcraft',
     // The width the app's top bar needs (crates/ui-egui/src/panels/topbar.rs, v0.19.0): Search Photos keeps 190 px
     // centred on the window and stops 310 px plus the 12 px margin short of its right edge for the filter and the
-    // icons, 2 x (95 + 310 + 12) = 834. A narrower frame is laid out at this width and scaled down (public/js/frame-fit.js).
+    // icons, 2 x (95 + 310 + 12) = 834. A narrower frame is laid out at this width, scaled down no further than its
+    // controls stay usable and moved sideways with a slider when it is still too wide (public/js/frame-fit.js).
     frameMinWidth: 840,
     capabilities: { open: true, save: true, commands: true },
     commands: [

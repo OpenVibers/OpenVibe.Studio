@@ -88,3 +88,14 @@ html { background: var(--paper); color: var(--ink); }
 .app-frame:focus { outline: 2px solid var(--accent, #3b82f6); outline-offset: -3px; }
 
 .app-frame-wrap.is-frame-focused { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+
+/* Plan 221 (12-22): a frame whose app needs a minimum width (LightCraft's top bar, data-frame-min-width) keeps its
+   height and lays the app out at that width, scaled down to fit (public/js/frame-fit.js), so Search Photos no longer
+   covers the toolbar on a phone or tablet (#933, #2453). The wrapper clips the frame's layout box: no sideways scroll. */
+.app-frame-wrap.is-fitted { height: min(78vh, 900px); }
+.app-frame-wrap.is-fitted .app-frame {
+  width: var(--fit-width, 100%); height: var(--fit-height, 100%);
+  transform: scale(var(--fit-scale, 1)); transform-origin: 0 0;
+}
+@media (max-width: 520px) { .app-frame-wrap.is-fitted { height: 72vh; } }
+.app-fit-note { margin: 8px 0 0; }

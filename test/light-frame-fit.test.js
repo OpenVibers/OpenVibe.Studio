@@ -285,29 +285,41 @@ async function barColour(p, r) {
 
 /**
  * Puts the app in its dark or light appearance with a tap on its own appearance icon, the leftmost of the right-hand
- * icons and the nearest to the filter: the bar is set to the step before (Auto steps to Light, Light to Dark) and the
- * tap must turn it to the colour asked for.
+ * icons and the nearest to the filter. The app is first set to the step before (Light steps to Dark, Auto to Light)
+ * and its bar must show the opposite colour, so only the tap can turn it to the colour asked for. Auto follows the
+ * system's appearance, which a headless Chrome reports as light, so for the light pass the system is made dark until
+ * the tap: without that the bar is already light and a tap that never lands would pass.
+ *
+ * A tap the app reads as a long press (its first frames after start-up can be that slow) opens the icon's menu instead
+ * of stepping the mode: Escape closes it and the tap is tried again from the same step, as focusSearch does.
  */
 async function setAppearance(p, { mode, touch, at }) {
     const before = mode === 'dark' ? 'light' : 'auto';
-    const reply = await p.evaluate(`document.querySelector('iframe.app-frame').contentWindow.lightcraft.command('view.appearance', ${JSON.stringify(JSON.stringify({ mode: before }))})`, 20000);
-    assert.equal(JSON.parse(reply).mode, before);
     const isDark = (c) => Math.max(...c) < 100, isLight = (c) => Math.min(...c) > 170;
+    const [was, now] = mode === 'dark' ? [isLight, isDark] : [isDark, isLight];
+    const bar = async (check, what) => h.eventually(async () => assert.ok(check(await barColour(p, r))), { timeout: 5000, every: 100 })
+        .catch(async () => assert.fail(what + ' at ' + at + ': ' + (await barColour(p, r))));
+    if (mode === 'light') await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     let r = await state(p);
     if (r.panShown) {
         await p.evaluate(`document.querySelector('[data-role="fit-pan"] input').focus()`);
         await key(p, 'End', 'End', 35);
         r = await until(p, (x) => x.value === PAN_STEPS, 'the slider reaches the right end at ' + at, 5000);
     }
-    if (mode === 'dark') {
-        await h.eventually(async () => assert.ok(isLight(await barColour(p, r))), { timeout: 5000, every: 100 })
-            .catch(async () => assert.fail('the bar is light before the tap at ' + at + ': ' + (await barColour(p, r))));
-    }
     const c = place(r, controls(r.W).appearance);
     assert.ok(c.shown, 'the appearance icon shows whole at ' + at + ': ' + JSON.stringify(r));
-    await tap(p, c.x, c.y, touch);
-    await h.eventually(async () => assert.ok((mode === 'dark' ? isDark : isLight)(await barColour(p, r))), { timeout: 5000, every: 100 })
-        .catch(async () => assert.fail('a tap on the appearance icon turns the app ' + mode + ' at ' + at + ': ' + (await barColour(p, r))));
+    let turned = false;
+    for (let tries = 0; tries < 4 && !turned; tries++) {
+        if (tries) await dismissWelcome(p);
+        const reply = await p.evaluate(`document.querySelector('iframe.app-frame').contentWindow.lightcraft.command('view.appearance', ${JSON.stringify(JSON.stringify({ mode: before }))})`, 20000);
+        assert.equal(JSON.parse(reply).mode, before);
+        await bar(was, 'the bar is ' + (mode === 'dark' ? 'light' : 'dark') + ' before the tap');
+        await tap(p, c.x, c.y, touch);
+        turned = await bar(now, 'turned').then(() => true, () => false);
+    }
+    const shown = await barColour(p, r);
+    if (mode === 'light') await p.send('Emulation.setEmulatedMedia', { features: [] });
+    assert.ok(turned, 'a tap on the appearance icon turns the app ' + mode + ' at ' + at + ': ' + shown);
     if (r.panShown) {
         await p.evaluate(`document.querySelector('[data-role="fit-pan"] input').focus()`);
         for (let i = 0; i < 5; i++) await key(p, 'ArrowLeft', 'ArrowLeft', 37);

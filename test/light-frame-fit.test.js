@@ -6,15 +6,18 @@
 // is left alone.
 //
 // The real-toolbar test runs the released LightCraft bundle (STUDIO_TEST_BUNDLE_ROOT, or public/apps after
-// scripts/fetch-bundles.sh) and taps its toolbar: Search Photos takes the text focus, and back, the filter and Import
-// beside it each take the tap themselves. CI fetches the bundle and sets STUDIO_TEST_REQUIRE_BUNDLE=1, so there it
-// cannot skip.
+// scripts/fetch-bundles.sh) and taps its toolbar: Search Photos takes the text focus, and back, forward, the filter,
+// Import and the appearance icon beside it each take the tap themselves. It runs at 390, 768 x 1024 and 1024 x 768 by
+// touch and at 1280 by mouse, each in the dark (Vibe) and the light (Paper) page theme, with the app switched to the
+// same appearance by a tap on its own appearance icon and the switch read back from the pixels the app draws. CI
+// fetches the bundle and sets STUDIO_TEST_REQUIRE_BUNDLE=1, so there it cannot skip.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const express = require('express');
 const { createApp } = require('../server/app');
 const light = require('../server/adapters/light');
@@ -29,16 +32,22 @@ const requireReal = process.env.STUDIO_TEST_REQUIRE_BUNDLE === '1';
 const realSkip = requireReal ? false : noChrome ? 'no Chrome' : !hasReal ? 'no LightCraft bundle (STUDIO_TEST_BUNDLE_ROOT)' : false;
 
 // LightCraft v0.19.0's top bar (crates/ui-egui/src/panels/topbar.rs, crates/ui-egui/src/theme.rs), in its own points:
-// 42 high; sidebar 10..40, back centred at 67; Search Photos 190 wide centred on the window (the in-window menus keep
-// it at its minimum) with the filter 22 past its right edge; the right-hand icons every 40 from 30 short of the edge,
-// Import fourth (Discord, help, Export, Import). Icons are 28 square, the nav buttons 30, the search label 13.5.
+// 42 high; sidebar 10..40, back centred at 67 and forward at 101; Search Photos 190 wide centred on the window (the
+// in-window menus keep it at its minimum) with the filter 22 past its right edge; the right-hand icons every 40 from 30
+// short of the edge, Import fourth (Discord, help, Export, Import, Activity) and the appearance icon after them, which
+// steps Auto, Light, Dark. Icons are 28 square, the nav buttons 30, the search label 13.5.
 const BAR_Y = 21;
 const controls = (W) => ({
     back: { x: 67, half: 15 },
+    forward: { x: 101, half: 15 },
     search: { x: W / 2, half: 95 },
     filter: { x: W / 2 + 95 + 22, half: 14 },
     import: { x: W - 150, half: 14 },
+    appearance: { x: W - 230, half: 14 },
 });
+// The empty bar between the filter and the right-hand icons, 3 points from its top: the bar's own colour, dark in the
+// app's dark appearance and light in its light one. It shows with the slider in the middle and at its right end.
+const gap = (W) => ({ x: (W / 2 + 95 + 22 + 14 + W - 230 - 14) / 2, y: 3 });
 const ICON = 28;
 const LABEL = 13.5;
 
@@ -205,6 +214,7 @@ async function checkNeighbours(p, { touch, at, chooser }) {
         if (how === 'keyboard') {
             await p.evaluate(`document.querySelector('[data-role="fit-pan"] input').focus()`);
             if (end === 'right') await key(p, 'End', 'End', 35); else await key(p, 'Home', 'Home', 36);
+            if (end === 'middle') for (let i = 0; i < 5; i++) await key(p, 'ArrowRight', 'ArrowRight', 39);
         } else {
             // drag the slider's thumb by touch to the end
             const y = r.range.t + r.range.h / 2, from = r.range.l + r.range.w * r.value / PAN_STEPS;
@@ -214,7 +224,8 @@ async function checkNeighbours(p, { touch, at, chooser }) {
             await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to, y }] });
             await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         }
-        r = await until(p, (x) => x.value === (end === 'right' ? PAN_STEPS : 0), 'the slider reaches the ' + end + ' end by ' + how + ' at ' + at, 5000);
+        const want = end === 'right' ? PAN_STEPS : end === 'middle' ? PAN_STEPS / 2 : 0;
+        r = await until(p, (x) => x.value === want, 'the slider reaches the ' + end + ' by ' + how + ' at ' + at, 5000);
         return r;
     };
     const tapControl = async (name, r) => {
@@ -234,6 +245,12 @@ async function checkNeighbours(p, { touch, at, chooser }) {
     r = await panTo('left', 'keyboard');
     await tapControl('back', r);
     await until(p, (x) => !x.searchFocused, 'a tap on back, left of the search, is back\'s at ' + at, 5000);
+    // forward is drawn disabled in v0.19.0: a tap on it is its own, so it only leaves the search
+    r = await panTo('middle', 'keyboard');
+    r = await focusSearch(p, touch, at);
+    r = await panTo('left', 'keyboard');
+    await tapControl('forward', r);
+    await until(p, (x) => !x.searchFocused, 'a tap on forward, left of the search, is not the search\'s at ' + at, 5000);
 
     r = await panTo('right', touch ? 'touch' : 'keyboard');
     const opened = chooser.next();
@@ -246,6 +263,55 @@ async function checkNeighbours(p, { touch, at, chooser }) {
         for (let i = 0; i < 5; i++) await key(p, 'ArrowLeft', 'ArrowLeft', 37);
         r = await until(p, (x) => x.value === PAN_STEPS / 2, 'five ArrowLeft presses bring the slider back to the middle at ' + at, 5000);
         assert.ok(place(r, controls(r.W).search).shown, 'Search Photos shows whole again at ' + at);
+    }
+}
+
+/** The colour the app draws at a point of its bar, read from the screen: [r, g, b]. */
+async function barColour(p, r) {
+    const g = gap(r.W);
+    const x = r.frame.l + g.x * r.scale, y = r.frame.t + g.y * r.scale;
+    assert.ok(x >= r.wrap.l && x < r.wrap.l + r.wrap.w, 'the bar between the filter and the right-hand icons shows: ' + JSON.stringify(r));
+    const { data } = await p.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width: 1, height: 1, scale: 1 } });
+    // one pixel, one row: whatever its filter, the first pixel's bytes follow the filter byte as they are
+    const png = Buffer.from(data, 'base64'), idat = [];
+    for (let o = 8; o < png.length;) {
+        const len = png.readUInt32BE(o);
+        if (png.toString('ascii', o + 4, o + 8) === 'IDAT') idat.push(png.subarray(o + 8, o + 8 + len));
+        o += 12 + len;
+    }
+    const raw = zlib.inflateSync(Buffer.concat(idat));
+    return [raw[1], raw[2], raw[3]];
+}
+
+/**
+ * Puts the app in its dark or light appearance with a tap on its own appearance icon, the leftmost of the right-hand
+ * icons and the nearest to the filter: the bar is set to the step before (Auto steps to Light, Light to Dark) and the
+ * tap must turn it to the colour asked for.
+ */
+async function setAppearance(p, { mode, touch, at }) {
+    const before = mode === 'dark' ? 'light' : 'auto';
+    const reply = await p.evaluate(`document.querySelector('iframe.app-frame').contentWindow.lightcraft.command('view.appearance', ${JSON.stringify(JSON.stringify({ mode: before }))})`, 20000);
+    assert.equal(JSON.parse(reply).mode, before);
+    const isDark = (c) => Math.max(...c) < 100, isLight = (c) => Math.min(...c) > 170;
+    let r = await state(p);
+    if (r.panShown) {
+        await p.evaluate(`document.querySelector('[data-role="fit-pan"] input').focus()`);
+        await key(p, 'End', 'End', 35);
+        r = await until(p, (x) => x.value === PAN_STEPS, 'the slider reaches the right end at ' + at, 5000);
+    }
+    if (mode === 'dark') {
+        await h.eventually(async () => assert.ok(isLight(await barColour(p, r))), { timeout: 5000, every: 100 })
+            .catch(async () => assert.fail('the bar is light before the tap at ' + at + ': ' + (await barColour(p, r))));
+    }
+    const c = place(r, controls(r.W).appearance);
+    assert.ok(c.shown, 'the appearance icon shows whole at ' + at + ': ' + JSON.stringify(r));
+    await tap(p, c.x, c.y, touch);
+    await h.eventually(async () => assert.ok((mode === 'dark' ? isDark : isLight)(await barColour(p, r))), { timeout: 5000, every: 100 })
+        .catch(async () => assert.fail('a tap on the appearance icon turns the app ' + mode + ' at ' + at + ': ' + (await barColour(p, r))));
+    if (r.panShown) {
+        await p.evaluate(`document.querySelector('[data-role="fit-pan"] input').focus()`);
+        for (let i = 0; i < 5; i++) await key(p, 'ArrowLeft', 'ArrowLeft', 37);
+        await until(p, (x) => x.value === PAN_STEPS / 2, 'the slider is back in the middle at ' + at, 5000);
     }
 }
 
@@ -284,7 +350,6 @@ async function checkTheme(p, theme, at) {
 
 /** A small PNG made here (a grey gradient), handed to the app the way Studio's open does (drivers.js: lightcraft:open). */
 function png(width, height) {
-    const zlib = require('node:zlib');
     const chunk = (type, data) => {
         const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
         const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
@@ -313,7 +378,7 @@ async function resize(p, width, height) {
     await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
 }
 
-test('real-toolbar: LightCraft\'s search and the controls beside it are each usable at 390, 768 and 1280, cold, open, back and reopened, resized both ways, by touch and keyboard, in Paper and Vibe',
+test('real-toolbar: LightCraft\'s search and the controls beside it are each usable at 390, 768, 1024 and 1280, cold, open, back and reopened, resized both ways, by touch and keyboard, dark and light',
     { skip: realSkip, timeout: 600000 }, async (t) => {
         assert.ok(hasReal, 'the LightCraft bundle is at ' + REAL_ROOT);
         const s = await serve(REAL_ROOT); t.after(s.close);
@@ -332,6 +397,7 @@ test('real-toolbar: LightCraft\'s search and the controls beside it are each usa
             assert.equal(r.panShown, true, 'a phone frame is narrower than the app: the slider shows');
             assert.equal(r.value, PAN_STEPS / 2, 'and starts in the middle');
             await checkTheme(p, 'vibe', '390 cold');
+            await setAppearance(p, { mode: 'dark', touch: true, at: '390 cold' });
             await checkNeighbours(p, { touch: true, at: '390 cold', chooser });
 
             r = await openPhoto(p, 'plan-221-open.png');
@@ -350,6 +416,7 @@ test('real-toolbar: LightCraft\'s search and the controls beside it are each usa
             await dismissWelcome(p);
             checkSize(await state(p), '390 reopened', false);
             await checkTheme(p, 'paper', '390 reopened');
+            await setAppearance(p, { mode: 'light', touch: true, at: '390 reopened' });
             await checkNeighbours(p, { touch: true, at: '390 reopened', chooser });
 
             await resize(p, 1280, 900);
@@ -363,17 +430,19 @@ test('real-toolbar: LightCraft\'s search and the controls beside it are each usa
             await p.close();
         }
 
-        // A tablet held upright (touch) and a computer (mouse), cold in Vibe; the computer is then made narrow and wide
-        // again (the other resize order).
-        for (const [width, height, touch, wide] of [[768, 1024, true, false], [1280, 900, false, true]]) {
-            const at = String(width);
-            const { p, chooser } = await openLight(browser, s.base, { width, height, theme: 'vibe' });
+        // A tablet held upright and on its side (touch) and a computer (mouse), each cold in the dark and in the light;
+        // the computer is then made narrow and wide again (the other resize order).
+        const sizes = [[768, 1024, true, false], [1024, 768, true, true], [1280, 900, false, true]];
+        for (const [width, height, touch, wide] of sizes) for (const [theme, mode] of [['vibe', 'dark'], ['paper', 'light']]) {
+            const at = width + 'x' + height + ' ' + mode;
+            const { p, chooser } = await openLight(browser, s.base, { width, height, theme });
             await until(p, (x) => x.ready, 'LightCraft starts at ' + at, 60000);
             await dismissWelcome(p);
             checkSize(await state(p), at + ' cold', wide);
-            await checkTheme(p, 'vibe', at + ' cold');
+            await checkTheme(p, theme, at + ' cold');
+            await setAppearance(p, { mode, touch, at: at + ' cold' });
             await checkNeighbours(p, { touch, at: at + ' cold', chooser });
-            if (wide) {
+            if (width === 1280 && mode === 'dark') {
                 await resize(p, 390, 844);
                 let r = await until(p, (x) => x.panShown && x.W === light.frameMinWidth, 'wide then narrow: 1280 to 390');
                 checkSize(r, '1280 to 390', false);

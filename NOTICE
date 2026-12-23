@@ -12,8 +12,8 @@ Both are licensed under either of
   the Apache License, Version 2.0
 
 at your option. The licence files of each build (LICENSE-MIT, LICENSE-APACHE,
-NOTICE and ATTRIBUTION.md) travel with the bundle and are listed in
-STATUS.json. The full attribution is in ATTRIBUTION.md.
+NOTICE, and ATTRIBUTION.md for PhotoCraft) travel with the bundle and are
+listed in STATUS.json. The full attribution is in ATTRIBUTION.md.
 
 The LightCraft web module embeds two fonts under the SIL Open Font License
 1.1: BIZ UDPGothic (the interface face) and Noto Sans Thai (for Thai file

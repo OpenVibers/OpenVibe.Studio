@@ -3,7 +3,7 @@ const express = require('express');
 const { esc } = require('./html');
 const { send, isPerson } = require('./layout');
 const { ADAPTERS } = require('./adapters');
-const { hasBundle } = require('./bundles');
+const { hasBundle, hasBundleFile } = require('./bundles');
 const { APPS } = require('./product');
 
 // The page's own scripts by content (12-09, Codex: after a deploy Cloudflare and the browser kept serving the old
@@ -246,12 +246,18 @@ function createPages({ config, sso, pics, video }) {
     });
 
     r.get('/attribution', (req, res) => {
+        // Each licence file opens from the build this server runs, or says it is not here (#1496: the page named files
+        // nobody could find, and one LightCraft never had). Checked on every request: a deploy may add or swap a bundle.
+        const fileItem = (adapter, name) => hasBundleFile(config.bundleRoot, adapter.bundle.path, name)
+            ? '<li><a href="/apps/' + esc(adapter.bundle.path) + '/' + esc(encodeURIComponent(name)) + '">' + esc(name) + '</a></li>'
+            : '<li>' + esc(name) + ' <span class="fine-print">(not on this server)</span></li>';
         const rows = ADAPTERS.map((adapter) => '<li><strong>' + esc(adapter.base.name) + '</strong> — ' + esc(adapter.base.licence) +
             '. Built by ' + esc(adapter.base.builtBy) + ' from <a href="' + esc(adapter.base.repository) + '" rel="noopener">' + esc(adapter.base.repository) +
-            '</a> at tag ' + esc(adapter.base.tag) + '. Licence files kept with the build: ' +
-            esc(adapter.base.licenceFiles.join(', ')) + '.</li>').join('');
+            '</a> at tag ' + esc(adapter.base.tag) + '. ' +
+            (hasBundle(config.bundleRoot, adapter.id) ? 'Licence files kept with the build:' : 'The build is not installed on this server yet; the upstream repository above has its licence. Files the build keeps:') +
+            '<ul class="licence-files">' + adapter.base.licenceFiles.map((name) => fileItem(adapter, name)).join('') + '</ul></li>').join('');
         const body = '<section class="page-intro"><h1>Attribution</h1>' +
-            '<p>Studio hosts builds of open-source projects. Each one keeps its own licence and attribution files with the build; this page names those files and links each upstream repository.</p></section>' +
+            '<p>Studio hosts builds of open-source projects. Each one keeps its own licence and attribution files with the build; this page names those files and links each upstream repository. A file this server has opens from its link.</p></section>' +
             '<ul class="limit-list">' + rows + '</ul>' +
             '<p class="fine-print">OpenVibe.Studio is MIT licensed. The apps are the work of their own authors and are used under their own terms; ' +
             'OpenVibe.Studio hosts a build of them and is not otherwise connected to the upstream projects.</p>';

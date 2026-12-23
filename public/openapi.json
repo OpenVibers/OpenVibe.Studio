@@ -152,6 +152,22 @@
         }
       }
     },
+    "/api/v1/studio/pics/{slug}/copy": {
+      "post": {
+        "summary": "Save an edit of a Pics picture back on Pics as a new private picture that links its original. The body is the PNG, JPEG or WebP picture.",
+        "parameters": [ { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The original picture on OpenVibe.Pics." } ],
+        "responses": {
+          "201": { "description": "Saved: picture, source, cited (false with a problem when the link to the original could not be added)." },
+          "200": { "description": "The person already has this exact picture (duplicate); nothing new was saved." },
+          "401": { "description": "Sign in required." },
+          "403": { "description": "Not sent from Studio itself." },
+          "404": { "description": "No such picture, or it is not this person's to read." },
+          "409": { "description": "The original is hidden on Pics." },
+          "413": { "description": "Over 20 MB." },
+          "415": { "description": "Not a PNG, JPEG or WebP picture." }
+        }
+      }
+    },
     "/api/v1/studio/save": {
       "post": {
         "summary": "Save a file to the person's OpenVibe.Download drive.",

@@ -36,8 +36,8 @@ function createPages({ config, sso, pics, video }) {
 
     r.get('/image-tools', (req, res) => {
         const picture = /^[2-9a-km-zA-HJ-NP-Z]{8}$/.test(String(req.query.picture || '')) ? String(req.query.picture) : '';
-        send(res, { title: 'Image tools', description: 'Edit a picture with AI on OpenVibe Pics: upscale, remove the background or restyle, as an unlisted copy; the original stays unchanged.', viewer: viewerOf(req), config, path: '/image-tools', body:
-            '<h1>Edit a picture with AI</h1><p>Make an edited copy on Pics. The original stays unchanged and the new picture starts unlisted, like every upload.</p>' +
+        send(res, { title: 'Image tools', description: 'Edit a picture with AI on OpenVibe Pics: upscale, remove the background or restyle, as a private copy; the original stays unchanged.', viewer: viewerOf(req), config, path: '/image-tools', body:
+            '<h1>Edit a picture with AI</h1><p>Make an edited copy on Pics. The original stays unchanged and the new picture starts private: only you see it until you share it on Pics.</p>' +
             '<form id="image-tools"><label>Picture slug <input name="picture" required value="' + esc(picture) + '"></label>' +
             '<label>Operation <select name="operation"><option value="upscale">Upscale</option><option value="remove-background">Remove background</option><option value="restyle">Restyle</option></select></label>' +
             '<label>Style instructions <textarea name="prompt" maxlength="1000"></textarea></label><button type="submit">Make edited copy</button></form>' +
@@ -86,6 +86,8 @@ function createPages({ config, sso, pics, video }) {
             '</div><div class="app-actions">' +
             '<button class="button-secondary" type="button" data-action="open">Open from OpenVibe</button>' +
             (adapter.capabilities.save ? '<button class="button-secondary" type="button" data-action="save">Save to OpenVibe</button>' : '') +
+            // A picture opened from Pics can go back there as a new private picture that links its original (plan 222).
+            (adapter.capabilities.save && open && open.source === 'pics' ? '<button class="button-secondary" type="button" data-action="save-pics">Save a copy to Pics</button>' : '') +
             (commands ? '<details class="app-more"><summary>More actions</summary><span class="app-commands">' + commands + '</span></details>' : '') +
             '</div>' +
             '<p class="app-status" data-role="status" aria-live="polite"></p>' +

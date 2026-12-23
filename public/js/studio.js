@@ -205,6 +205,57 @@
         say('Saved ' + (result.file.name || 'the file') + ' to your OpenVibe drive.');
     }
 
+    // A picture opened from Pics goes back there as a new private picture that links its original; Studio's server asks
+    // Pics again, with this person's token, whether they may still read the original.
+    async function saveCopyToPics(slug) {
+        if (!signedIn) {
+            say('Sign in to save to Pics.');
+            return;
+        }
+        say('Asking the app for the picture…');
+        const result = await driver.save(ctx);
+        if (!result.ok || !result.file) {
+            say(result.detail || 'There was nothing to save.');
+            return;
+        }
+        say('Saving a copy to Pics…');
+        const res = await fetch('/api/v1/studio/pics/' + encodeURIComponent(slug) + '/copy', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/octet-stream' },
+            body: result.file.bytes,
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            say(out.detail || out.title || 'The copy could not be saved to Pics.');
+            return;
+        }
+        say(out.duplicate ? 'You already have this exact picture on Pics. Nothing new was saved.'
+            : (out.cited ? 'Saved a private copy on Pics. It links the original.' : 'Saved a private copy on Pics. ' + ((out.problem && out.problem.detail) || '')));
+        const page = out.picture && out.picture.page;
+        if (statusEl && typeof page === 'string' && /^https:\/\/[^/]+\/i\/[2-9a-km-zA-HJ-NP-Z]{8}$/.test(page)) {
+            const link = document.createElement('a');
+            link.href = page;
+            link.rel = 'noopener';
+            link.textContent = 'Open it on Pics';
+            statusEl.appendChild(document.createTextNode(' '));
+            statusEl.appendChild(link);
+        }
+    }
+
+    // One save at a time: a second press while the first waits for the app or the upload does nothing (it would save twice).
+    let saving = false;
+    async function once(job) {
+        if (saving) return;
+        saving = true;
+        const buttons = root.querySelectorAll('[data-action="save"], [data-action="save-pics"]');
+        buttons.forEach((one) => { one.disabled = true; });
+        try { await job(); } finally {
+            saving = false;
+            buttons.forEach((one) => { one.disabled = false; });
+        }
+    }
+
     root.addEventListener('click', async (event) => {
         const button = event.target.closest('button');
         if (!button) return;
@@ -216,7 +267,13 @@
         }
         if (action === 'save') {
             event.preventDefault();
-            await saveToOpenVibe();
+            await once(saveToOpenVibe);
+            return;
+        }
+        if (action === 'save-pics') {
+            event.preventDefault();
+            const slug = root.getAttribute('data-studio-open-source') === 'pics' ? root.getAttribute('data-studio-open-id') : '';
+            if (slug) await once(() => saveCopyToPics(slug));
             return;
         }
         const command = button.getAttribute('data-command');

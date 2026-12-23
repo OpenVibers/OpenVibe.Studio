@@ -14,7 +14,7 @@ const HOME_DESC = 'Edit photos in your browser: PhotoCraft — layers, masks, cu
 const PAGE_DESCS = {
     '/photo': 'PhotoCraft in Studio: layers and masks, curves and adjustments, and PSD files — edit photos in your browser.',
     '/light': 'LightCraft in Studio: develop RAW files with presets, and keep your photo library in your browser.',
-    '/image-tools': 'Edit a picture with AI on OpenVibe Pics: upscale, remove the background or restyle, as an unlisted copy; the original stays unchanged.',
+    '/image-tools': 'Edit a picture with AI on OpenVibe Pics: upscale, remove the background or restyle, as a private copy; the original stays unchanged.',
     '/attribution': 'Attribution: the open-source projects Studio hosts, their licences, upstream repositories and the licence files kept with each build.',
 };
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");

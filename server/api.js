@@ -3,6 +3,15 @@ const express = require('express');
 const { Readable } = require('node:stream');
 const { ADAPTERS } = require('./adapters');
 const { StudioError } = require('./openvibe/media');
+const { saveCitedCopy, SLUG } = require('./pics-copy');
+
+/** PNG, JPEG or WebP by the file's own first bytes (never the name or the header a page sends), or null. */
+function imageType(b) {
+    if (b.length >= 8 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a) return 'image/png';
+    if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+    if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+    return null;
+}
 
 /** The Studio API: what the apps are, what a person owns, and the way in and out. */
 function createApi({ config, sso, media, pics, video }) {
@@ -111,6 +120,39 @@ function createApi({ config, sso, media, pics, video }) {
         res.json(out);
     }));
 
+    /**
+     * Save an edit of a Pics picture back on Pics as a new picture: private, titled after the original and with a line
+     * that links it (plan 222: keep the citation, never a preview only). The original is asked again here, with the
+     * person's own token, right before the write: one made private, deleted or hidden since it was opened is not copied,
+     * and someone else's private one answers 404 like a missing one. The same bytes again are the picture the person
+     * already has (Pics answers duplicate), and that one's words are never changed.
+     */
+    const COPY_MAX = 20 * 1024 * 1024;
+    const rawImage = express.raw({ type: () => true, limit: COPY_MAX });
+    r.post('/pics/:slug/copy', wrap(async (req, res) => {
+        const value = token(req, res);
+        if (!value) return;
+        const bearer = /^Bearer /i.test(req.get('authorization') || '');
+        if (!bearer && req.get('origin') !== config.baseUrl && req.get('sec-fetch-site') !== 'same-origin') {
+            throw new StudioError(403, 'request.cross_site', 'Save from Studio itself.');
+        }
+        const slug = String(req.params.slug || '');
+        if (!SLUG.test(slug)) throw new StudioError(404, 'pics.not_found', 'No such picture on OpenVibe.Pics.');
+        const body = await new Promise((resolve, reject) => rawImage(req, res, (err) => (err ? reject(err) : resolve(req.body))))
+            .catch((err) => { throw err && err.type === 'entity.too.large' ? new StudioError(413, 'studio.copy.too_big', 'Too big to save on Pics here (20 MB at most).') : err; });
+        const bytes = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
+        const type = imageType(bytes);
+        if (!type) throw new StudioError(415, 'studio.copy.not_an_image', 'Pics takes a PNG, JPEG or WebP picture. Export one from the app first.');
+        const source = await pics.getImage(value, slug);
+        if (source.state && source.state !== 'active') {
+            throw new StudioError(409, 'studio.copy.source_hidden', 'This picture is hidden on Pics, so Studio will not copy it there.');
+        }
+        const out = await saveCitedCopy({ pics, token: value, picsUrl: config.picsUrl, bytes, type, source: Object.assign({}, source, { slug }),
+            title: String(source.name || slug).slice(0, 160) + ' (edited in Studio)', audience: 'private' });
+        delete out.saved;
+        res.status(out.duplicate ? 200 : 201).json(out);
+    }));
+
     // The export streams through to OpenVibe.Download a part at a time (12-11, plan item 11): it used to be read whole into
     // memory (express.raw, up to 256 MB) before the first byte went on.
     const SAVE_MAX = 256 * 1024 * 1024;
@@ -137,4 +179,4 @@ function createApi({ config, sso, media, pics, video }) {
     return r;
 }
 
-module.exports = { createApi };
+module.exports = { createApi, imageType };

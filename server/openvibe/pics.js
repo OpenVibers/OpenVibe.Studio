@@ -27,6 +27,8 @@ function createPicsClient({ baseUrl, fetchImpl = globalThis.fetch }) {
         direct: (image.links && image.links.direct) || null,
         page: (image.links && image.links.page) || null,
         thumb: (image.links && image.links.thumb) || null,
+        // active, hidden (by moderation; only its owner still sees it) or removed; an older Pics sends none.
+        state: typeof image.state === 'string' ? image.state : null,
     });
 
     return {
@@ -48,12 +50,31 @@ function createPicsClient({ baseUrl, fetchImpl = globalThis.fetch }) {
             const image = wire(data.image || data);
             const res = await fetchImpl(root + '/api/v1/images/' + encodeURIComponent(slug) + '/bytes', { redirect: 'error', headers: { authorization: 'Bearer ' + token } });
             if (!res.ok) throw new StudioError(res.status, 'pics.bytes.unavailable', 'This picture is unavailable.');
-            return { name: image.name, contentType: image.contentType, bytes: Buffer.from(await res.arrayBuffer()) };
+            return { name: image.name, contentType: image.contentType, page: image.page, state: image.state, bytes: Buffer.from(await res.arrayBuffer()) };
         },
-        async save(token, bytes, contentType, title) {
-            const res = await fetchImpl(root + '/api/v1/images', { method: 'POST', redirect: 'error', headers: { authorization: 'Bearer ' + token, 'content-type': contentType, 'x-title': encodeURIComponent(title) }, body: bytes });
+        /**
+         * A new picture of the person's own. `audience` (public, link, people or private) is sent every time: without it
+         * Pics uses the person's default, which may be public. The same bytes again answer 200 with the picture they
+         * already have and `duplicate: true` (nothing stored twice).
+         */
+        async save(token, bytes, contentType, title, options = {}) {
+            const headers = { authorization: 'Bearer ' + token, 'content-type': contentType, 'x-title': encodeURIComponent(title) };
+            if (options.audience) headers['x-share-audience'] = options.audience;
+            const res = await fetchImpl(root + '/api/v1/images', { method: 'POST', redirect: 'error', headers, body: bytes });
             if (!res.ok) throw new StudioError(res.status, 'pics.save.failed', 'The edited picture could not be saved.');
-            return res.json();
+            const out = await res.json();
+            if (res.status === 200 && out && out.duplicate !== true) out.duplicate = true;
+            return out;
+        },
+        /** Change a picture's own words (title, description, alt): the person's token, so only its uploader can. */
+        async edit(token, slug, fields) {
+            const res = await fetchImpl(root + '/api/v1/images/' + encodeURIComponent(slug), {
+                method: 'PATCH', redirect: 'error',
+                headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+                body: JSON.stringify(fields),
+            });
+            if (!res.ok) throw new StudioError(res.status, 'pics.edit.failed', 'OpenVibe.Pics did not take the change.');
+            return res.json().catch(() => ({}));
         },
     };
 }

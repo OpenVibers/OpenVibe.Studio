@@ -10,7 +10,7 @@ const path = require('node:path');
 const express = require('express');
 const { createApp } = require('../server/app');
 const { ADAPTERS } = require('../server/adapters');
-const { hasBundleFile } = require('../server/bundles');
+const { bundleHeaders, hasBundleFile } = require('../server/bundles');
 
 const config = {
     port: 0, host: '127.0.0.1', baseUrl: 'http://studio.test', networkUrl: 'https://openvibe.network',
@@ -96,4 +96,49 @@ test('the adapters and STATUS.json name the same licence files', () => {
     const status = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'STATUS.json'), 'utf8'));
     const listed = new Map((status.apps || status.bases || []).map((one) => [one.id, one.licence_files]));
     for (const adapter of ADAPTERS) assert.deepEqual(adapter.base.licenceFiles, listed.get(adapter.id), adapter.id + ' licence files agree');
+});
+
+// Production never reaches server/bundle-files.js for /apps/: nginx serves the bundle root itself (deploy/nginx), and
+// its default type is application/octet-stream, which with nosniff made every linked licence file a download. The
+// type nginx picks, read from the real config: a nested regex location of /apps/ first, then the types by extension,
+// then default_type (12-23 review of #1496, checked against nginx 1.27).
+function nginxApps() {
+    const conf = fs.readFileSync(path.join(__dirname, '..', 'deploy', 'nginx', 'openvibe.studio.conf'), 'utf8');
+    const start = conf.indexOf('location /apps/ {');
+    assert.ok(start >= 0, 'the config serves /apps/');
+    let depth = 0, end = start;
+    for (let i = conf.indexOf('{', start); i < conf.length; i++) {
+        if (conf[i] === '{') depth++;
+        if (conf[i] === '}' && --depth === 0) { end = i; break; }
+    }
+    const block = conf.slice(start, end);
+    const types = new Map();
+    for (const [, type, exts] of block.match(/types \{([^}]*)\}/)[1].matchAll(/([\w.+/-]+)\s+([^;]+);/g)) {
+        for (const ext of exts.trim().split(/\s+/)) types.set(ext, type);
+    }
+    const nested = [...block.matchAll(/location (~\*?) (\S+) \{([^}]*)\}/g)].map(([, op, re, body]) => ({
+        re: new RegExp(re, op === '~*' ? 'i' : ''), defaultType: (body.match(/default_type ([^;]+);/) || [])[1],
+    }));
+    const outerDefault = block.replace(/location [^{]*\{[^}]*\}/g, '').match(/default_type ([^;]+);/)[1];
+    return (uri) => {
+        const inner = nested.find((one) => one.re.test(uri));
+        const name = uri.slice(uri.lastIndexOf('/') + 1);
+        const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+        return types.get(ext) || (inner && inner.defaultType) || outerDefault;
+    };
+}
+
+test('nginx serves each licence file as text, as the Node server does', () => {
+    const typeOf = nginxApps();
+    for (const adapter of ADAPTERS) {
+        for (const name of adapter.base.licenceFiles) {
+            const uri = '/apps/' + adapter.bundle.path + '/' + name;
+            assert.equal(typeOf(uri), 'text/plain', uri + ' opens as text in production');
+            assert.equal(bundleHeaders(adapter.id, name)['Content-Type'].split(';')[0], typeOf(uri), uri + ' has the same type from Node and nginx');
+        }
+    }
+    assert.equal(typeOf('/apps/light/index.html'), 'text/html', 'other files keep their type');
+    assert.equal(typeOf('/apps/photo/app/photocraft-web_bg.wasm'), 'application/wasm');
+    assert.equal(typeOf('/apps/light/some-data.bin'), 'application/octet-stream', 'and an unknown file is still not text');
+    assert.equal(typeOf('/apps/photo/.git/LICENSE'), 'application/octet-stream', 'a dot folder is left to the deny rule');
 });

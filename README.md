@@ -105,5 +105,5 @@ returns 503. Tests use an in-process fake; no model calls or spending occurred.
 <!-- versions:start -->
 - openvibe-contracts: v0.494.0
 - openvibe-sdk: v0.243.0
-- openvibe-shared: v4.507.0
+- openvibe-shared: v4.508.0
 <!-- versions:end -->

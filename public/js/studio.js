@@ -230,7 +230,8 @@
             say(out.detail || out.title || 'The copy could not be saved to Pics.');
             return;
         }
-        say(out.duplicate ? 'You already have this exact picture on Pics. Nothing new was saved.'
+        const problem = (out.problem && out.problem.detail) || '';
+        say(out.duplicate ? (out.cited ? 'This copy is already on Pics. It links the original.' : (problem || 'You already have this exact picture on Pics. Nothing new was saved.'))
             : (out.cited ? 'Saved a private copy on Pics. It links the original.' : 'Saved a private copy on Pics. ' + ((out.problem && out.problem.detail) || '')));
         const page = out.picture && out.picture.page;
         if (statusEl && typeof page === 'string' && /^https:\/\/[^/]+\/i\/[2-9a-km-zA-HJ-NP-Z]{8}$/.test(page)) {

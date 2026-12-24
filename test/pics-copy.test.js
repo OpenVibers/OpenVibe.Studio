@@ -20,7 +20,7 @@ const ORIGINAL = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
 function stubPics() {
     const pics = {
         images: { Abc23456: { slug: 'Abc23456', title: 'Mountains', state: 'active', links: { page: 'https://openvibe.pics/i/Abc23456' }, bytes: ORIGINAL } },
-        posts: [], patches: [], failPatch: false, failLookup: false,
+        posts: [], patches: [], failPatch: false, failLookup: false, failMeta: false,
     };
     let next = 0;
     pics.fetchImpl = async (url, options = {}) => {
@@ -37,11 +37,15 @@ function stubPics() {
             const row = pics.images[m[1]];
             if (!row) return json({ code: 'pics.not_found' }, 404);
             if (m[2]) return new Response(row.bytes, { headers: { 'content-type': 'image/jpeg' } });
-            return json({ slug: row.slug, title: row.title, state: row.state, links: row.links });
+            if (pics.failMeta && m[1] !== 'Abc23456') return json({ title: 'down' }, 503);
+            return json({ slug: row.slug, title: row.title, state: row.state, links: row.links, description: row.description || '' });
         }
         if (m && method === 'PATCH') {
-            pics.patches.push([m[1], JSON.parse(options.body)]);
-            return pics.failPatch ? json({ title: 'busy' }, 503) : json({ slug: m[1] });
+            const fields = JSON.parse(options.body);
+            pics.patches.push([m[1], fields]);
+            if (pics.failPatch) return json({ title: 'busy' }, 503);
+            if (pics.images[m[1]] && typeof fields.description === 'string') pics.images[m[1]].description = fields.description;
+            return json({ slug: m[1] });
         }
         if (u.pathname === '/api/v1/images' && method === 'POST') {
             const body = Buffer.from(options.body);
@@ -137,7 +141,8 @@ test('Save a copy to Pics: a new private picture that links its original, checke
     const other = Buffer.concat([PNG, Buffer.from([7])]);
     const both = await Promise.all([copy(s, 'Abc23456', other), copy(s, 'Abc23456', other)]);
     assert.deepEqual(both.map((r) => r.status).sort(), [200, 201]);
-    assert.equal(pics.patches.length, 1);
+    // The second may find the copy before the first has added its line, and then adds the same line to the same copy.
+    assert.ok(pics.patches.length >= 1 && pics.patches.every(([slug, fields]) => slug === pics.patches[0][0] && fields.description === pics.patches[0][1].description), JSON.stringify(pics.patches));
 
     // The unchanged original saved again is the original itself: its own words are never overwritten.
     pics.patches.length = 0;
@@ -203,4 +208,52 @@ test('the button shows only for a picture from Pics, and two presses save one co
         assert.equal(pics.patches.length, 1);
         await bp.close();
     } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('a retry after the citation failed adds it to the copy Pics already has, and leaves a picture with the person\'s own words alone', async (t) => {
+    const pics = stubPics();
+    const s = await serve(pics); t.after(s.close);
+    const edit = Buffer.concat([PNG, Buffer.from([9])]);
+
+    pics.failPatch = true;
+    const first = await (await copy(s, 'Abc23456', edit)).json();
+    assert.equal(first.cited, false);
+    pics.failPatch = false;
+    pics.patches.length = 0;
+
+    // The person presses again: Pics answers duplicate with the uncited copy. It is Studio's own copy (its title, no
+    // words of its own yet), so the line that links the original is added now instead of being lost for good.
+    const again = await copy(s, 'Abc23456', edit);
+    const out = await again.json();
+    assert.equal(again.status, 200, JSON.stringify(out));
+    assert.equal(out.duplicate, true);
+    assert.equal(out.picture.slug, first.picture.slug);
+    assert.equal(out.cited, true, JSON.stringify(out));
+    assert.deepEqual(pics.patches, [[first.picture.slug, { description: 'Edited in OpenVibe.Studio from “Mountains”: https://openvibe.pics/i/Abc23456' }]]);
+
+    // A third press (or a retry whose first answer was lost after both writes): already cited, nothing is written again.
+    pics.patches.length = 0;
+    const third = await (await copy(s, 'Abc23456', edit)).json();
+    assert.equal(third.cited, true);
+    assert.deepEqual(pics.patches, []);
+
+    // The same bytes as a picture the person uploaded with their own title and words: never changed.
+    const own = Buffer.concat([PNG, Buffer.from([10])]);
+    pics.images.Wwn23456 = { slug: 'Wwn23456', title: 'My holiday', description: 'mine', state: 'active', links: { page: 'https://openvibe.pics/i/Wwn23456' }, bytes: own };
+    const mine = await (await copy(s, 'Abc23456', own)).json();
+    assert.equal(mine.duplicate, true);
+    assert.equal(mine.cited, false);
+    assert.deepEqual(pics.patches, []);
+    assert.equal(pics.images.Wwn23456.description, 'mine');
+
+    // The duplicate could not be read back: said as a problem, never patched blind and never counted as cited.
+    pics.failPatch = true;
+    const blind = Buffer.concat([PNG, Buffer.from([11])]);
+    await copy(s, 'Abc23456', blind);
+    pics.failPatch = false; pics.patches.length = 0; pics.failMeta = true;
+    const unread = await (await copy(s, 'Abc23456', blind)).json();
+    pics.failMeta = false;
+    assert.equal(unread.cited, false);
+    assert.ok(unread.problem, JSON.stringify(unread));
+    assert.deepEqual(pics.patches, []);
 });

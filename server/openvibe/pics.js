@@ -23,6 +23,8 @@ function createPicsClient({ baseUrl, fetchImpl = globalThis.fetch }) {
         id: image.slug || image.id || null,
         slug: image.slug || null,
         name: image.name || image.title || image.slug || 'image',
+        // The picture's own words as Pics keeps them ('' when it has none or an older Pics does not say).
+        description: typeof image.description === 'string' ? image.description : '',
         contentType: image.mime_type || image.content_type || 'image/jpeg',
         direct: (image.links && image.links.direct) || null,
         page: (image.links && image.links.page) || null,

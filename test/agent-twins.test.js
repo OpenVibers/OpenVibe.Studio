@@ -50,8 +50,11 @@ const { createApp } = require('../server/app');
         assert.match(spec.type, /^application\/json/);
         assert.deepEqual(Object.keys(JSON.parse(spec.text).paths).sort(), [
             '/api/v1/studio/apps', '/api/v1/studio/files', '/api/v1/studio/files/{source}/{id}/bytes',
-            '/api/v1/studio/media/{id}/bytes', '/api/v1/studio/publish', '/api/v1/studio/publish/{id}', '/api/v1/studio/save',
-        ].sort(), 'the OpenAPI path count is the actual seven routes');
+            '/api/v1/studio/media/{id}/bytes', '/api/v1/studio/pics/{slug}/copy', '/api/v1/studio/publish', '/api/v1/studio/publish/{id}', '/api/v1/studio/save',
+        ].sort(), 'the OpenAPI path count is the actual eight routes');
+        // The Save a copy to Pics route the spec names is a real one: unsigned it asks for sign-in, it is not a missing route.
+        const copy = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/studio/pics/some-slug/copy`, { method: 'POST', redirect: 'manual' });
+        assert.equal(copy.status, 401, 'POST /api/v1/studio/pics/{slug}/copy is served and asks for sign-in');
         const apps = await get('/api/v1/studio/apps');
         assert.equal(apps.status, 200);
         assert.match(apps.type, /^application\/json/);

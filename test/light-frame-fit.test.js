@@ -139,13 +139,22 @@ const CONTRAST = `(() => {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 })()`;
 
+/**
+ * A short tap or click. The app (egui) times a press by the start of the frames it handles it in: a press and a
+ * release more than 0.8 s apart in its frames is no click, and by touch a long press that opens the control's context
+ * menu ("Appearance Settings..." on the appearance icon). In a GPU-less Chrome one frame can take that long, so press
+ * and release are sent together and reach the app in the same frame, as a finger's tap does on a real screen.
+ */
 async function tap(p, x, y, touch) {
     if (touch) {
-        await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await Promise.all([
+            p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }),
+            p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+        ]);
         return;
     }
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', clickCount: 1 });
+    await Promise.all(['mousePressed', 'mouseReleased'].map((type) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })));
 }
 
 async function key(p, name, code, keyCode) {

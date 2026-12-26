@@ -41,7 +41,9 @@ A signed-in person opens the app pages; Video and Cam send them to
 source service with the person's own Network token whether that person may read the object, and a
 private object of someone else answers 404 exactly like a missing id. It calls OpenVibe.Video
 (`/api/v1/video/studio/publish` to send a trimmed range, cover, title and visibility), OpenVibe.Pics
-(read bytes, save a separate private picture through its re-encoding pipeline), OpenVibe.Download
+(read bytes, save a separate private picture through its re-encoding pipeline: `server/pics-copy.js` is the one
+way, always `private` and with a description that names and links the original; a picture opened from Pics has
+**Save a copy to Pics**, `POST /api/v1/studio/pics/:slug/copy`, which asks Pics again before it writes), OpenVibe.Download
 (hand an export to the person's drive) and Network (SSO/JWKS). The Pics image edit needs
 `STUDIO_IMAGE_WORKER_URL`, an operator-controlled worker (`POST /edit`, image in/out); no person token
 is sent to it, and without it the endpoint answers 503 and the UI disables submission.

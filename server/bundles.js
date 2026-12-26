@@ -24,6 +24,7 @@ const MIME = {
 // A name that carries a content hash never changes; a plain name may change with every release.
 const HASHED = /-[0-9a-f]{8,}./;
 const PART = /.part-[0-9a-f]+$/;
+const LICENCE_NAME = /^(LICEN[CS]E|NOTICE|COPYRIGHT|ATTRIBUTION)([-.][\w.-]*)?$/i;
 
 /**
  * The headers one file of a bundle is served with, following each upstream project's own rules
@@ -36,6 +37,9 @@ function bundleHeaders(appId, relPath) {
     const ext = path.extname(name).toLowerCase();
     const headers = { 'X-Content-Type-Options': 'nosniff' };
     if (MIME[ext]) headers['Content-Type'] = MIME[ext];
+    // A licence file kept with the build (LICENSE-MIT, NOTICE, ATTRIBUTION.md) opens as text in the browser, not as a
+    // download with no type: the Attribution page links them (#1496).
+    else if (LICENCE_NAME.test(name)) headers['Content-Type'] = 'text/plain; charset=utf-8';
     const immutable = appId === 'photo' && (PART.test(name) || HASHED.test(name) || ext === '.wasm');
     headers['Cache-Control'] = immutable ? 'public, max-age=31536000, immutable' : 'no-cache';
     return headers;
@@ -58,4 +62,15 @@ function hasBundle(root, appId) {
     }
 }
 
-module.exports = { bundleHeaders, bundlePath, hasBundle, MIME };
+/** Whether one file is in the installed bundle, so a page links it only when it would open. */
+function hasBundleFile(root, appId, rel) {
+    const file = bundlePath(root, appId, rel);
+    if (!file || file === path.resolve(root, String(appId || ''))) return false;
+    try {
+        return fs.statSync(file).isFile();
+    } catch {
+        return false;
+    }
+}
+
+module.exports = { bundleHeaders, bundlePath, hasBundle, hasBundleFile, MIME };

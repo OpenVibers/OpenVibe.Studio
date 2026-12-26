@@ -14,7 +14,9 @@ const adapter = {
         repository: 'https://github.com/storytold/lightcraft',
         tag: 'v0.19.0',
         licence: 'MIT OR Apache-2.0',
-        licenceFiles: ['LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md'],
+        // The upstream tag has no ATTRIBUTION.md; the build adds the licences of the two OFL fonts the module embeds
+        // (scripts/build-bundles.sh).
+        licenceFiles: ['LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'OFL-biz-ud-pgothic.txt', 'OFL-noto-sans-thai.txt'],
         upstream: 'https://github.com/storytold/lightcraft',
         builtBy: 'our CI (Rust stable, wasm32-unknown-unknown, cargo xtask web, wasm-bindgen 0.2.129)',
     },

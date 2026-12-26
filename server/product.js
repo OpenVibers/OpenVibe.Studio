@@ -29,7 +29,7 @@ const APPS = [
         ],
         upstream: 'https://github.com/storytold/lightcraft',
         licence: 'MIT OR Apache-2.0',
-        licenceNote: 'The upstream repository ships LICENSE-MIT and LICENSE-APACHE (your choice), plus NOTICE and ATTRIBUTION.md. Our build keeps those files.',
+        licenceNote: 'The upstream repository ships LICENSE-MIT and LICENSE-APACHE (your choice), plus NOTICE. Our build keeps those files and adds the licences of its two OFL fonts.',
     },
 ];
 

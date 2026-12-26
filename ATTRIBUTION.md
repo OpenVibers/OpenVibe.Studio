@@ -17,7 +17,8 @@ own attribution files, and the build artifacts carry them.
 
 - Project: <https://github.com/storytold/lightcraft>
 - Build: `v0.19.0` (the tag is pinned in `server/adapters/light.js` and in `.github/workflows/bundle.yml`)
-- Licence: MIT OR Apache-2.0, at your choice. The build keeps `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` and `ATTRIBUTION.md`.
+- Licence: MIT OR Apache-2.0, at your choice. The build keeps `LICENSE-MIT`, `LICENSE-APACHE`, and `NOTICE` (the tag has no
+  `ATTRIBUTION.md`).
 - Built by: our CI, with Rust stable, the `wasm32-unknown-unknown` target, `cargo xtask web` and wasm-bindgen 0.2.129.
 - The optional Chinese font (16 MB) is left out of our build, so Chinese and Japanese text has no
   glyphs. The two fonts the module always embeds are under the SIL Open Font License 1.1: BIZ

@@ -7,7 +7,7 @@
   "port": 5155,
   "drill_port": 15155,
   "domain": "openvibe.studio",
-  "contracts": "openvibe-contracts v0.512.0, openvibe-sdk v0.259.0, openvibe-shared v4.542.0",
+  "contracts": "openvibe-contracts v0.512.0, openvibe-sdk v0.259.0, openvibe-shared v4.547.0",
   "capabilities": [
     "studio.apps.list",
     "studio.files.list",

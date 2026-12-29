@@ -7,7 +7,7 @@
   "port": 5155,
   "drill_port": 15155,
   "domain": "openvibe.studio",
-  "contracts": "openvibe-contracts v0.518.0, openvibe-sdk v0.263.0, openvibe-shared v4.564.0",
+  "contracts": "openvibe-contracts v0.518.0, openvibe-sdk v0.263.0, openvibe-shared v4.567.0",
   "capabilities": [
     "studio.apps.list",
     "studio.files.list",
@@ -90,5 +90,5 @@
     "the sign-in gating of Save, the files listing and the page rendering (test/studio.test.js)",
     "the OpenVibe.Download client (test/media.test.js)"
   ],
-  "updated": "2026-12-28"
+  "updated": "2026-12-29"
 }

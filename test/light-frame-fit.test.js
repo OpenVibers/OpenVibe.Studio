@@ -35,15 +35,17 @@ const realSkip = requireReal ? false : noChrome ? 'no Chrome' : !hasReal ? 'no L
 // 42 high; sidebar 10..40, back centred at 67 and forward at 101; Search Photos 190 wide centred on the window (the
 // in-window menus keep it at its minimum) with the filter 22 past its right edge; the right-hand icons every 40 from 30
 // short of the edge, Import fourth (Discord, help, Export, Import, Activity) and the appearance icon after them, which
-// steps Auto, Light, Dark. Icons are 28 square, the nav buttons 30, the search label 13.5.
+// steps Auto, Light, Dark. Icons are 28 square, the nav buttons 30, the search label 13.5. While a save fails (in a
+// fresh browser profile the first library write can), the bar adds its warning cloud after Discord and every icon
+// after it moves 40 to the left (topbar.rs right_icons): there Activity stands where the appearance icon was.
 const BAR_Y = 21;
-const controls = (W) => ({
+const controls = (W, warning = false) => ({
     back: { x: 67, half: 15 },
     forward: { x: 101, half: 15 },
     search: { x: W / 2, half: 95 },
     filter: { x: W / 2 + 95 + 22, half: 14 },
-    import: { x: W - 150, half: 14 },
-    appearance: { x: W - 230, half: 14 },
+    import: { x: W - 150 - (warning ? 40 : 0), half: 14 },
+    appearance: { x: W - 230 - (warning ? 40 : 0), half: 14 },
 });
 // The empty bar between the filter and the right-hand icons, 3 points from its top: the bar's own colour, dark in the
 // app's dark appearance and light in its light one. It shows with the slider in the middle and at its right end.
@@ -154,6 +156,12 @@ async function key(p, name, code, keyCode) {
 
 async function state(p) { return p.evaluate(READ); }
 
+/** Whether the app's top bar shows its save warning: library.info → unsavedError, read from the same Session::unsaved. */
+async function saveWarning(p) {
+    const info = JSON.parse(await p.evaluate(`document.querySelector('iframe.app-frame').contentWindow.lightcraft.command('library.info', '{}')`, 20000));
+    return info.unsavedError != null;
+}
+
 async function until(p, check, what, timeout = 15000) {
     let last;
     try {
@@ -229,7 +237,7 @@ async function checkNeighbours(p, { touch, at, chooser }) {
         return r;
     };
     const tapControl = async (name, r) => {
-        const c = place(r, controls(r.W)[name]);
+        const c = place(r, controls(r.W, await saveWarning(p))[name]);
         assert.ok(c.shown, name + ' shows whole at ' + at + ': ' + JSON.stringify(r));
         await tap(p, c.x, c.y, touch);
     };
@@ -303,7 +311,7 @@ async function setAppearance(p, { mode, touch, at }) {
         await h.eventually(async () => assert.ok(isLight(await barColour(p, r))), { timeout: 5000, every: 100 })
             .catch(async () => assert.fail('the bar is light before the tap at ' + at + ': ' + (await barColour(p, r))));
     }
-    const c = place(r, controls(r.W).appearance);
+    const c = place(r, controls(r.W, await saveWarning(p)).appearance);
     assert.ok(c.shown, 'the appearance icon shows whole at ' + at + ': ' + JSON.stringify(r));
     await tap(p, c.x, c.y, touch);
     await h.eventually(async () => assert.ok((mode === 'dark' ? isDark : isLight)(await barColour(p, r))), { timeout: 5000, every: 100 })
@@ -454,4 +462,33 @@ test('real-toolbar: LightCraft\'s search and the controls beside it are each usa
             }
             await p.close();
         }
+    });
+
+// A save that fails (in CI a fresh profile's first library write sometimes does) puts LightCraft's warning cloud in the
+// top bar and moves the icons after it: the appearance icon and Import are still tapped where the app draws them,
+// never Activity or Export beside them. Browser storage is held at one byte for the whole test, so the warning stays.
+test('real-toolbar: while LightCraft warns that it cannot save, its appearance icon and Import still take their taps at 390',
+    { skip: realSkip, timeout: 300000 }, async (t) => {
+        assert.ok(hasReal, 'the LightCraft bundle is at ' + REAL_ROOT);
+        const s = await serve(REAL_ROOT); t.after(s.close);
+        const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'studio-fit-chrome-')), args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
+        t.after(() => browser.close());
+
+        const { p, chooser } = await openLight(browser, s.base, { width: 390, height: 844, theme: 'vibe' });
+        await until(p, (x) => x.ready, 'LightCraft starts at 390', 60000);
+        await dismissWelcome(p);
+        await p.send('Storage.overrideQuotaForOrigin', { origin: s.base, quotaSize: 1 });
+        // the page's write to browser storage fails first; after that the library refuses to call a change saved
+        const run = (id, params) => p.evaluate(`document.querySelector('iframe.app-frame').contentWindow.lightcraft.command(${JSON.stringify(id)}, ${JSON.stringify(JSON.stringify(params))}).then(String, (e) => 'refused: ' + String(e && (e.message || e)))`, 20000);
+        await run('photo.rate', { rating: 4 });
+        await h.eventually(async () => assert.ok(JSON.parse(await run('web.stats', {})).saveError), { timeout: 15000, every: 100 })
+            .catch(async () => assert.fail('a write to browser storage fails with a one-byte quota: ' + (await run('web.stats', {}))));
+        const rated = await run('photo.rate', { rating: 3 });
+        assert.match(rated, /^refused: saved in memory but not written/, 'with no room in browser storage the rating is held in memory');
+        assert.equal(await saveWarning(p), true, 'and the top bar shows the save warning');
+        await setAppearance(p, { mode: 'dark', touch: true, at: '390 with the save warning' });
+        await setAppearance(p, { mode: 'light', touch: true, at: '390 with the save warning' });
+        assert.equal(await saveWarning(p), true, 'the warning still shows after both taps');
+        await checkNeighbours(p, { touch: true, at: '390 with the save warning', chooser });
+        await p.close();
     });

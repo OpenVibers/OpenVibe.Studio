@@ -315,3 +315,74 @@
     sync();
   });
 })();
+
+/*
+ * Plan 223: a way out of the editor by keyboard. PhotoCraft and LightCraft draw their whole interface on one canvas and
+ * keep Tab for their own controls (eframe stops Tab's default), so a person who tabbed into the frame could not tab out
+ * again, and Escape did not return to the page either (config-agent-1205 #2518, #3009). Their keys stay theirs: Escape
+ * still reaches the app (it closes its menus and dialogs), and so does a Tab on its own. Only a Tab or Shift+Tab pressed
+ * straight after Escape is taken here, before the app sees it, and moves the focus to the page control after or before
+ * the frame. The frame is same origin, so the page listens in its window, in the capture phase.
+ */
+(function () {
+    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
+        'textarea:not([disabled]), summary, iframe, [tabindex]';
+    const MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
+
+    // Shown and able to take the focus: a closed <details> keeps a layout box for its content (content-visibility), so
+    // getClientRects alone would count the buttons behind "More actions".
+    function shown(el) {
+        if (typeof el.checkVisibility === 'function') return el.checkVisibility({ visibilityProperty: true });
+        return el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden';
+    }
+
+    /** Focuses the page control next to the frame in the Tab order, after it or (back) before it, round the page at its ends. */
+    function leave(frame, back) {
+        const order = Array.prototype.filter.call(document.querySelectorAll(FOCUSABLE), (el) =>
+            el === frame || (el.tabIndex >= 0 && !el.closest('[inert]') && shown(el)));
+        const at = order.indexOf(frame);
+        for (let step = 1; at >= 0 && step < order.length; step++) {
+            const el = order[(at + (back ? order.length - step : step)) % order.length];
+            el.focus();
+            if (document.activeElement === el) return true;
+        }
+        return false;
+    }
+
+    // One set of listeners per frame, for the document it shows now. Every document the frame shows (its first, blank one
+    // while a slow app page loads, the app, the app loaded again) has the same WindowProxy, and a new document may come
+    // with a new Window that has none of the old listeners, so a frame is told apart by its document, not its window.
+    // The previous document's listeners are taken off, in case its Window was kept for the next one.
+    const watching = new WeakMap();
+    function watch(frame) {
+        let win, doc;
+        try { win = frame.contentWindow; doc = win && win.document; } catch { return; }   // not ours: leave it
+        if (!doc) return;
+        const was = watching.get(frame);
+        if (was && was.doc === doc) return;
+        if (was) was.stop.abort();
+        const stop = new AbortController();
+        watching.set(frame, { doc, stop });
+        const capture = { capture: true, signal: stop.signal };
+        let armed = false;
+        win.addEventListener('keydown', (event) => {
+            if (MODIFIERS.indexOf(event.key) >= 0) return;   // Shift between Escape and Tab keeps the way out open
+            const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
+            if (event.key === 'Tab' && armed && plain) {
+                armed = false;
+                if (!leave(frame, event.shiftKey)) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                return;
+            }
+            armed = event.key === 'Escape' && plain && !event.shiftKey;
+        }, capture);
+        win.addEventListener('pointerdown', () => { armed = false; }, capture);
+        win.addEventListener('blur', () => { armed = false; }, { signal: stop.signal });
+    }
+
+    document.querySelectorAll('.app-frame-wrap iframe.app-frame').forEach((frame) => {
+        frame.addEventListener('load', () => watch(frame));
+        watch(frame);
+    });
+})();

@@ -102,12 +102,15 @@ function createPages({ config, sso, pics, video }) {
         // controls stay usable, with a slider to move it sideways when it is still wider than the frame (#933, #2453).
         const minWidth = Number(adapter.frameMinWidth) || 0;
         const panId = 'app-pan-' + adapter.id;
+        const keysId = 'app-keys-' + adapter.id;
         const frame = installed
             ? (minWidth ? '<div class="app-pan" data-role="fit-pan" hidden><label for="' + esc(panId) + '">' + esc(adapter.title) +
                   ' is wider than this screen. Slide to move it sideways.</label><input type="range" id="' + esc(panId) +
                   '" min="0" max="100" step="1" value="50" autocomplete="off"></div>' : '') +
               '<div class="app-frame-wrap"' + (minWidth ? ' data-frame-min-width="' + minWidth + '"' : '') + '><iframe class="app-frame" src="' + esc(src) + '" title="' + esc(adapter.title) +
-              '" allow="fullscreen; clipboard-read; clipboard-write; persistent-storage \'none\'" allowfullscreen></iframe></div>'
+              '" aria-describedby="' + esc(keysId) + '" allow="fullscreen; clipboard-read; clipboard-write; persistent-storage \'none\'" allowfullscreen></iframe></div>' +
+              // The keys go to the app; Escape then Tab (or Shift+Tab) comes back to the page (public/js/studio.js, plan 223).
+              '<p class="fine-print app-keys" id="' + esc(keysId) + '">Keys go to ' + esc(adapter.title) + '. To leave it, press Esc, then Tab.</p>'
             : '<p class="app-missing">The ' + esc(adapter.title) + ' bundle is not installed on this server yet. ' +
               'The deploy fetches it from the build artifacts by tag and checksum; a bundle is never kept in git.</p>';
         const scripts = `<script src="${jsUrl('drivers.js')}"></script><script src="${jsUrl('studio.js')}"></script>` +

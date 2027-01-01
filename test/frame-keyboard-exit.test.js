@@ -48,14 +48,22 @@ function stubRoot() {
     return root;
 }
 
+// hold() keeps the app's own page (the frame's index.html) from being answered until the returned release() is called, so
+// a test can have studio.js run while the frame still shows its first, blank document, as on a slow connection.
 async function serve(root) {
     const sso = { router: () => express.Router(), optionalAuth: () => (_req, _res, next) => next(), extractToken: () => null };
     const none = async () => { throw Object.assign(new Error('unused'), { status: 404 }); };
     const { app } = createApp({ config: Object.assign({}, config, { bundleRoot: root }), sso,
         media: { listFiles: none }, pics: { listImages: none }, video: { getMedia: none } });
-    const server = http.createServer(app);
+    let gate = Promise.resolve(), open = () => {};
+    const server = http.createServer((req, res) => {
+        if (/^\/apps\/[^/]+\/index\.html(\?|$)/.test(req.url)) gate.then(() => app(req, res));
+        else app(req, res);
+    });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    return { base: 'http://127.0.0.1:' + server.address().port, close: () => new Promise((resolve) => server.close(resolve)) };
+    const hold = () => { gate = new Promise((resolve) => { open = resolve; }); return () => open(); };
+    return { base: 'http://127.0.0.1:' + server.address().port, hold,
+        close: () => { open(); return new Promise((resolve) => server.close(resolve)); } };
 }
 
 // Where the focus is: on the page (and whether before or after the frame), or in the app (and on its canvas). The keys
@@ -232,6 +240,60 @@ test('Escape then Tab or Shift+Tab leaves a canvas app that keeps Tab, on Photo 
                     await checkNote(p, at, title);
                     await p.close();
                 }
+            }
+        }
+    });
+
+// Review of #402: with the app's page slower than studio.js, the frame still shows its first, blank document when
+// studio.js runs. Every document the frame shows has the same WindowProxy, so a listener keyed by the window was never
+// put on a later document and Escape then Tab stayed in the app. Chrome may keep the blank document's Window (and its
+// listeners) for the first same-origin page, but never for the next one, so the walk runs on a held first load and again
+// after the app's document is loaded anew in the frame.
+test('delayed-frame: Escape then Tab or Shift+Tab still leaves when the app loads after studio.js, and after it loads again, on Photo and Light, at 390 and 1280',
+    { skip: stubSkip, timeout: 180000 }, async (t) => {
+        const s = await serve(stubRoot()); t.after(s.close);
+        const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'studio-keys-chrome-')) });
+        t.after(() => browser.close());
+        for (const route of ['/photo', '/light']) {
+            for (const [width, height] of [[390, 844], [1280, 900]]) {
+                const at = 'delayed ' + route + ' ' + width;
+                const p = await h.openPage(browser, await browser.newContext(), { width, height });
+                await setTheme(p, s.base, 'vibe');
+                const release = s.hold();
+                await p.send('Page.navigate', { url: s.base + route });
+                // studio.js is a plain script after the frame, so it has run once the page is past 'loading'; the frame
+                // is still on its blank document because its page is held.
+                let seen;
+                try {
+                    await h.eventually(async () => {
+                        seen = await p.evaluate(`(() => { const f = document.querySelector('iframe.app-frame');
+                            return { state: document.readyState, frame: f && f.contentDocument ? f.contentDocument.URL : null }; })()`);
+                        assert.ok(seen.state !== 'loading' && seen.frame === 'about:blank');
+                    }, { timeout: 15000, every: 50 });
+                } catch {
+                    assert.fail('studio.js runs while the frame is still blank at ' + at + ': ' + JSON.stringify(seen));
+                }
+                release();
+                await until(p, (x) => x.ready, 'the app starts after its page is let through at ' + at, 15000);
+                await p.evaluate(LISTEN);
+                await walk(p, at);
+
+                // the app's document loads anew in the frame (a new Window behind the same WindowProxy)
+                await p.evaluate(`(() => { const w = document.querySelector('iframe.app-frame').contentWindow; w.__old = true; w.location.reload(); return true; })()`);
+                try {
+                    await h.eventually(async () => {
+                        assert.ok(await p.evaluate(`(() => { const w = document.querySelector('iframe.app-frame').contentWindow;
+                            return !w.__old && w.document.readyState === 'complete' && !!w.document.querySelector('canvas'); })()`));
+                    }, { timeout: 15000, every: 50 });
+                } catch {
+                    assert.fail('the app loads again in the frame at ' + at);
+                }
+                await until(p, (x) => x.ready, 'the app starts again at ' + at, 15000);
+                await p.evaluate(LISTEN);
+                // the first walk ended on the page control before the frame; the second starts from the top again
+                await p.evaluate(`(() => { document.body.tabIndex = -1; document.body.focus(); document.body.removeAttribute('tabindex'); return true; })()`);
+                await walk(p, at + ' after a reload');
+                await p.close();
             }
         }
     });

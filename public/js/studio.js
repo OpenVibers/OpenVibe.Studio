@@ -349,12 +349,21 @@
         return false;
     }
 
-    const watched = new WeakSet();
+    // One set of listeners per frame, for the document it shows now. Every document the frame shows (its first, blank one
+    // while a slow app page loads, the app, the app loaded again) has the same WindowProxy, and a new document may come
+    // with a new Window that has none of the old listeners, so a frame is told apart by its document, not its window.
+    // The previous document's listeners are taken off, in case its Window was kept for the next one.
+    const watching = new WeakMap();
     function watch(frame) {
-        let win;
-        try { win = frame.contentWindow; if (!win || !win.document) return; } catch { return; }   // not ours: leave it
-        if (watched.has(win)) return;
-        watched.add(win);
+        let win, doc;
+        try { win = frame.contentWindow; doc = win && win.document; } catch { return; }   // not ours: leave it
+        if (!doc) return;
+        const was = watching.get(frame);
+        if (was && was.doc === doc) return;
+        if (was) was.stop.abort();
+        const stop = new AbortController();
+        watching.set(frame, { doc, stop });
+        const capture = { capture: true, signal: stop.signal };
         let armed = false;
         win.addEventListener('keydown', (event) => {
             if (MODIFIERS.indexOf(event.key) >= 0) return;   // Shift between Escape and Tab keeps the way out open
@@ -367,9 +376,9 @@
                 return;
             }
             armed = event.key === 'Escape' && plain && !event.shiftKey;
-        }, true);
-        win.addEventListener('pointerdown', () => { armed = false; }, true);
-        win.addEventListener('blur', () => { armed = false; });
+        }, capture);
+        win.addEventListener('pointerdown', () => { armed = false; }, capture);
+        win.addEventListener('blur', () => { armed = false; }, { signal: stop.signal });
     }
 
     document.querySelectorAll('.app-frame-wrap iframe.app-frame').forEach((frame) => {

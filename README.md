@@ -103,7 +103,7 @@ capability endpoint reports unavailable, the UI disables submission and the API
 returns 503. Tests use an in-process fake; no model calls or spending occurred.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.522.0
+- openvibe-contracts: v0.523.0
 - openvibe-sdk: v0.266.0
 - openvibe-shared: v4.590.0
 <!-- versions:end -->

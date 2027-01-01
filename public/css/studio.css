@@ -106,3 +106,6 @@ html { background: var(--paper); color: var(--ink); }
 .app-pan label { color: var(--muted); font-size: .9rem; }
 .app-pan input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); cursor: ew-resize; }
 .app-pan:not([hidden]) + .app-frame-wrap { margin-top: 4px; }
+
+/* Plan 223: the line under an editor says how to leave it by keyboard (Esc, then Tab). */
+.app-keys { margin: 6px 0 0; }

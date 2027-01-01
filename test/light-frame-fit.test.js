@@ -141,13 +141,22 @@ const CONTRAST = `(() => {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 })()`;
 
+/**
+ * A quick tap or click. The app (egui) takes a press as a click only while it lasts under 0.8 s by its own frame
+ * clock, the start of the frame that reads the press to the start of the one that reads the release: one slow frame
+ * drawn between them (a cold start on a loaded runner, drawn without a GPU) makes it a long press that clicks
+ * nothing. So the events go out together right after the app's frame has drawn, and reach it in the same frame.
+ */
 async function tap(p, x, y, touch) {
+    await p.evaluate(`new Promise((resolve) => document.querySelector('iframe.app-frame').contentWindow.requestAnimationFrame(() => resolve(true)))`);
     if (touch) {
-        await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await Promise.all([
+            p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }),
+            p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+        ]);
         return;
     }
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await Promise.all(['mouseMoved', 'mousePressed', 'mouseReleased'].map((type) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })));
 }
 
 async function key(p, name, code, keyCode) {
